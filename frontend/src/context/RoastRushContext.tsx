@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   CartItem,
@@ -11,6 +11,7 @@ import {
   PaymentProvider,
   PaymentTransaction,
   Product,
+  ProductSku,
   ReservationStatus,
   StockReservation,
 } from '../types/domain.types';
@@ -27,6 +28,7 @@ import {
 } from '../lib/http/axiosClient';
 import { authApi } from '../features/auth/api/auth.api';
 import { adminApi, InitiatePaymentResponseDto } from '../features/admin/api/admin.api';
+import { storefrontApi } from '../features/storefront/api/storefront.api';
 import { AdminTab } from '../components/layout/admin/AdminSidebar';
 
 export type ActivePage =
@@ -215,7 +217,12 @@ interface RoastRushContextValue {
   warmupFlashSaleRedis: () => Promise<void>;
   // Reviews
   reviews: CustomerReview[];
-  addProductReview: (productId: string, rating: number, brewMethod: string, comment: string) => void;
+  addProductReview: (
+    productId: string,
+    rating: number,
+    brewMethod: string,
+    comment: string
+  ) => Promise<CustomerReview | null>;
   // Cart, Voucher, Payments & Order
   cartItems: CartItem[];
   cartSubtotal: number;
@@ -261,7 +268,12 @@ interface RoastRushContextValue {
   reloadAdminData: () => Promise<void>;
   // Core Actions
   rushFlashSaleItem: (item: FlashSaleItem) => void;
-  addCatalogProductToCart: (product: Product, customQuantity?: number, customWeight?: number) => void;
+  addCatalogProductToCart: (
+    product: Product,
+    customQuantity?: number,
+    customWeight?: number,
+    selectedSku?: ProductSku
+  ) => void;
   manualReleaseReservation: () => void;
   initiateCheckoutPayment: (customShipping?: {
     recipientName: string;
@@ -430,12 +442,11 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     loadFromStorage<Record<string, number>>('roastrush_fs_quota', {})
   );
   const [orderHistory, setOrderHistory] = useState<Order[]>([]);
-  const [reviews, setReviews] = useState<CustomerReview[]>(() =>
-    loadFromStorage<CustomerReview[]>('roastrush_reviews', [])
-  );
+  const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
     loadFromStorage<string[]>('roastrush_wishlist', [])
   );
+  const cartHydratedForUserRef = useRef<string | null>(null);
   const [vouchers, setVouchers] = useState<VoucherInfo[]>([]);
   const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransaction[]>([]);
   const [customers, setCustomers] = useState<CustomerMember[]>([]);
@@ -471,8 +482,14 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [userFlashSaleQuota]);
 
   useEffect(() => {
-    localStorage.setItem('roastrush_reviews', JSON.stringify(reviews));
-  }, [reviews]);
+    if (!currentUser?.id || cartHydratedForUserRef.current !== currentUser.id) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void storefrontApi.syncCartApi(cartItems).catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [cartItems, currentUser?.id]);
 
   useEffect(() => {
     localStorage.setItem('roastrush_wishlist', JSON.stringify(wishlistIds));
@@ -604,6 +621,50 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const hydrateUserEngagementData = async (userId: string) => {
+    try {
+      const wlRes = await storefrontApi.getWishlistApi();
+      if (wlRes.success && Array.isArray(wlRes.data)) {
+        const localGuestWl = loadFromStorage<string[]>('roastrush_wishlist', []);
+        const missingLocal = localGuestWl.filter((pid) => !wlRes.data.includes(pid));
+        let finalWishlist = wlRes.data;
+        for (const pid of missingLocal) {
+          try {
+            const added = await storefrontApi.addWishlistApi(pid);
+            if (added.success && Array.isArray(added.data)) {
+              finalWishlist = added.data;
+            }
+          } catch {
+            // Keep existing server list
+          }
+        }
+        setWishlistIds(finalWishlist);
+      }
+    } catch {
+      // Keep local wishlist fallback on transient failure
+    }
+
+    try {
+      const cartRes = await storefrontApi.getCartApi();
+      if (cartRes.success && Array.isArray(cartRes.data)) {
+        const serverItems = cartRes.data;
+        const guestItems = loadFromStorage<CartItem[]>('roastrush_cart', []);
+        if (guestItems.length > 0 && serverItems.length === 0) {
+          cartHydratedForUserRef.current = userId;
+          setCartItems(guestItems);
+          void storefrontApi.syncCartApi(guestItems).catch(() => {});
+        } else {
+          cartHydratedForUserRef.current = userId;
+          setCartItems(serverItems);
+        }
+      } else {
+        cartHydratedForUserRef.current = userId;
+      }
+    } catch {
+      cartHydratedForUserRef.current = userId;
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
     const bootstrap = async () => {
@@ -614,6 +675,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const res = await authApi.getMeApi();
           if (mounted && res.success && res.data) {
             setCurrentUser(res.data);
+            await hydrateUserEngagementData(res.data.id);
             if (res.data.role === 'ADMIN') {
               await loadAdminDashboardData();
             } else {
@@ -683,6 +745,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         saveAuthTokens(accessToken, refreshToken, rememberMe);
         setCurrentUser(user);
         showToast('success', `Xin chào ${user.fullName}! Đăng nhập thành công.`);
+        void hydrateUserEngagementData(user.id);
         void refreshCustomersFromBackend(user);
         setActivePage(user.role === 'ADMIN' ? 'ADMIN_DASHBOARD' : 'HOME');
         return;
@@ -716,6 +779,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const { accessToken, refreshToken, user } = res.data;
         saveAuthTokens(accessToken, refreshToken, true);
         setCurrentUser(user);
+        await hydrateUserEngagementData(user.id);
         await refreshCustomersFromBackend(user);
         showToast('success', `Đăng ký tài khoản thành công! Chào mừng ${user.fullName}.`);
         setActivePage('HOME');
@@ -847,6 +911,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const accessToken = getStoredAccessToken();
     void authApi.logoutApi(refreshToken, accessToken).catch(() => {});
     clearAuthTokens();
+    cartHydratedForUserRef.current = null;
     setCurrentUser(null);
     setOrderHistory([]);
     setCustomers([]);
@@ -863,33 +928,69 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const toggleWishlist = (productId: string) => {
-    setWishlistIds((prev) => {
-      const exists = prev.includes(productId);
-      const prod = products.find((p) => p.id === productId);
+    const exists = wishlistIds.includes(productId);
+    const prod = products.find((p) => p.id === productId);
+    setWishlistIds((prev) =>
+      exists ? prev.filter((id) => id !== productId) : [productId, ...prev]
+    );
+    if (currentUser?.id) {
       if (exists) {
-        showToast('warn', `Đã bỏ "${prod?.name || 'sản phẩm'}" khỏi danh sách Yêu thích.`);
-        return prev.filter((id) => id !== productId);
+        void storefrontApi.removeWishlistApi(productId).catch(() => {});
+      } else {
+        void storefrontApi.addWishlistApi(productId).catch(() => {});
       }
+    }
+    if (exists) {
+      showToast('warn', `Đã bỏ "${prod?.name || 'sản phẩm'}" khỏi danh sách Yêu thích.`);
+    } else {
       showToast('success', `Đã lưu "${prod?.name || 'sản phẩm'}" vào danh sách Yêu thích!`);
-      return [...prev, productId];
-    });
+    }
   };
 
   // ============================================================================
   // REVIEWS & ADMIN OPERATIONS
   // ============================================================================
-  const addProductReview = (productId: string, rating: number, brewMethod: string, comment: string) => {
-    const newRev: CustomerReview = {
-      id: `rev-${Date.now()}`,
-      productId,
-      authorName: currentUser?.fullName || 'Khách hàng yêu cà phê',
-      rating,
-      brewMethod,
-      comment,
-      createdAt: new Date().toLocaleDateString('vi-VN'),
-    };
-    setReviews((prev) => [newRev, ...prev]);
-    showToast('success', 'Cảm ơn bạn đã gửi đánh giá hương vị cho mẻ rang này!');
+  const addProductReview = async (
+    productId: string,
+    rating: number,
+    brewMethod: string,
+    comment: string
+  ): Promise<CustomerReview | null> => {
+    if (!currentUser) {
+      showToast('warn', 'Vui lòng đăng nhập tài khoản để gửi đánh giá sản phẩm.');
+      return null;
+    }
+    try {
+      const res = await storefrontApi.createProductReviewApi(productId, {
+        rating,
+        brewMethod,
+        comment,
+        authorName: currentUser.fullName,
+      });
+      if (res.success && res.data) {
+        const created: CustomerReview = {
+          id: res.data.id,
+          productId: res.data.productId,
+          authorName: res.data.authorName,
+          rating: res.data.rating,
+          brewMethod: res.data.brewMethod,
+          comment: res.data.comment,
+          createdAt: res.data.createdAt,
+        };
+        setReviews((prev) => [created, ...prev]);
+        showToast('success', 'Cảm ơn bạn đã gửi đánh giá hương vị cho mẻ rang này!');
+        return created;
+      }
+      showToast('error', 'Không thể gửi đánh giá lúc này.');
+      return null;
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      showToast(
+        'error',
+        apiErr.isBackendError ? apiErr.message || 'Không thể lưu đánh giá.' : 'Lỗi kết nối máy chủ đánh giá.'
+      );
+      return null;
+    }
   };
 
   const updateProductStock = async (productId: string, newAvailableStock: number) => {
@@ -1425,11 +1526,26 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   };
 
-  const addCatalogProductToCart = (product: Product, customQuantity = 1, customWeight = 250) => {
-    const sku = product.skus[0];
+  const addCatalogProductToCart = (
+    product: Product,
+    customQuantity = 1,
+    customWeight = 250,
+    selectedSku?: ProductSku
+  ) => {
+    const matchedByWeight = product.skus.find((s) => s.weightGrams === customWeight);
+    const sku = selectedSku || matchedByWeight || product.skus[0];
+    if (!sku || sku.availableStock <= 0) {
+      showToast('error', `Sản phẩm "${product.name}" hiện đã hết hàng.`);
+      return;
+    }
+
     const grind = selectedGrind[product.id] || GrindOption.WHOLE_BEAN;
-    const weightMultiplier = customWeight === 500 ? 1.9 : customWeight === 1000 ? 3.6 : 1;
+    const effectiveWeight = selectedSku ? sku.weightGrams : matchedByWeight ? matchedByWeight.weightGrams : customWeight;
+    const weightMultiplier = !selectedSku && !matchedByWeight
+      ? (customWeight === 500 ? 1.9 : customWeight === 1000 ? 3.6 : 1)
+      : 1;
     const unitPrice = Math.round(sku.basePriceVnd * weightMultiplier);
+    const safeQuantity = Math.max(1, Math.min(customQuantity, sku.availableStock));
 
     const newLine: CartItem = {
       skuId: sku.id,
@@ -1437,19 +1553,19 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       productName: product.name,
       skuCode: sku.skuCode,
       thumbnailUrl: product.thumbnailUrl,
-      weightGrams: customWeight,
+      weightGrams: effectiveWeight,
       grindOption: grind,
-      quantity: customQuantity,
+      quantity: safeQuantity,
       unitPriceVnd: unitPrice,
       isFlashSaleApplied: false,
-      subtotalVnd: unitPrice * customQuantity,
+      subtotalVnd: unitPrice * safeQuantity,
       maxAllowedQuantity: sku.availableStock,
     };
 
     setCartItems((prev) => {
       const existing = prev.find((c) => isSameCartLine(c, newLine));
       if (existing) {
-        const nextQty = existing.quantity + customQuantity;
+        const nextQty = Math.min(sku.availableStock, existing.quantity + safeQuantity);
         return prev.map((c) =>
           isSameCartLine(c, newLine)
             ? { ...c, quantity: nextQty, subtotalVnd: nextQty * c.unitPriceVnd }
@@ -1474,7 +1590,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         orderCode,
         userId: currentUser?.id || 'guest',
         skuId: sku.id,
-        quantity: customQuantity,
+        quantity: safeQuantity,
         status: ReservationStatus.HOLDING,
         lockedPriceVnd: unitPrice,
         reservedAt: now.toISOString(),
@@ -1484,7 +1600,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     setIsMiniCartOpen(true);
-    showToast('success', `Đã thêm ${customQuantity} túi "${product.name}" (${customWeight}g) vào giỏ hàng.`);
+    showToast('success', `Đã thêm ${safeQuantity} túi "${product.name}" (${effectiveWeight}g) vào giỏ hàng.`);
   };
 
   const updateCartItemQuantity = (itemTarget: CartItem, delta: number) => {
@@ -1771,6 +1887,9 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const completePaidCheckout = async (orderCode: string) => {
     await refreshCustomersFromBackend();
+    if (currentUser?.id) {
+      void storefrontApi.clearCartApi().catch(() => {});
+    }
     setProcessedIdempotencyKeys((prev) => new Set(prev).add(currentIdempotencyKey));
     setActiveReservation(null);
     setCartItems([]);
