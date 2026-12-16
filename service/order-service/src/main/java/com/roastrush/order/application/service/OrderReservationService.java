@@ -96,6 +96,7 @@ public class OrderReservationService {
                 .shippingFeeVnd(totals.shippingFee())
                 .discountAmountVnd(totals.discount())
                 .totalPayableVnd(totals.totalPayable())
+                .paymentMethod(normalizePaymentMethod(request.getPaymentMethod()))
                 .status(OrderStatus.PENDING_PAYMENT)
                 .build();
         orderRepository.save(order);
@@ -148,6 +149,9 @@ public class OrderReservationService {
         order.setDistrict(request.getDistrict());
         order.setWard(request.getWard());
         order.setDeliveryNote(request.getDeliveryNote());
+        if (StringUtils.hasText(request.getPaymentMethod())) {
+            order.setPaymentMethod(normalizePaymentMethod(request.getPaymentMethod()));
+        }
 
         List<OrderItemEntity> existingItems = orderItemRepository.findByOrderId(order.getId());
         if (request.getItems() != null && !request.getItems().isEmpty()) {
@@ -185,6 +189,21 @@ public class OrderReservationService {
         order.setTotalPayableVnd(totals.totalPayable());
         OrderEntity saved = orderRepository.save(order);
         return OrderDto.from(saved, existingItems);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDto trackPublicOrder(String orderCode, String phone) {
+        if (!StringUtils.hasText(orderCode) || !StringUtils.hasText(phone)) {
+            throw new AppException(OrderErrorCode.ORDER_NOT_FOUND);
+        }
+        String normalizedCode = orderCode.trim().toUpperCase(Locale.ROOT);
+        String normalizedInputPhone = normalizePhone(phone);
+        OrderEntity order = orderRepository.findByOrderCode(normalizedCode)
+                .orElseThrow(() -> new AppException(OrderErrorCode.ORDER_NOT_FOUND));
+        if (!normalizedInputPhone.equals(normalizePhone(order.getRecipientPhone()))) {
+            throw new AppException(OrderErrorCode.ORDER_NOT_FOUND);
+        }
+        return OrderDto.from(order, orderItemRepository.findByOrderId(order.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -278,6 +297,32 @@ public class OrderReservationService {
 
         order.setStatus(OrderStatus.PAID);
         order.setPaidAt(Instant.now());
+        OrderEntity saved = orderRepository.save(order);
+
+        reservationRepository.findByOrderCode(orderCode).ifPresent(res -> {
+            if (res.getStatus() == ReservationStatus.HOLDING) {
+                res.setStatus(ReservationStatus.CONFIRMED);
+                reservationRepository.save(res);
+            }
+        });
+
+        return OrderDto.from(saved, orderItemRepository.findByOrderId(saved.getId()));
+    }
+
+    @Transactional
+    public OrderDto confirmCodOrder(String orderCode) {
+        OrderEntity order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new AppException(OrderErrorCode.ORDER_NOT_FOUND));
+
+        if (order.getStatus() == OrderStatus.ROASTING_PACKING && "COD".equalsIgnoreCase(order.getPaymentMethod())) {
+            return OrderDto.from(order, orderItemRepository.findByOrderId(order.getId()));
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new AppException(OrderErrorCode.ORDER_INVALID_STATE);
+        }
+
+        order.setPaymentMethod("COD");
+        order.setStatus(OrderStatus.ROASTING_PACKING);
         OrderEntity saved = orderRepository.save(order);
 
         reservationRepository.findByOrderCode(orderCode).ifPresent(res -> {
@@ -523,6 +568,27 @@ public class OrderReservationService {
             );
         }
         return orders.size();
+    }
+
+    private String normalizePaymentMethod(String method) {
+        if (!StringUtils.hasText(method)) {
+            return "VNPAY";
+        }
+        return method.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizePhone(String rawPhone) {
+        if (!StringUtils.hasText(rawPhone)) {
+            return "";
+        }
+        String digits = rawPhone.replaceAll("[\\s\\-.()]", "");
+        if (digits.startsWith("+84")) {
+            return "0" + digits.substring(3);
+        }
+        if (digits.startsWith("84") && digits.length() == 11) {
+            return "0" + digits.substring(2);
+        }
+        return digits;
     }
 
     private void enforceOwnership(String ownerUserId, String actorUserId, String actorRole) {

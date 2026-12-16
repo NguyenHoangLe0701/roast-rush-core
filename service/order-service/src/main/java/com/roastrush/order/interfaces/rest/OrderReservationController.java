@@ -46,6 +46,14 @@ public class OrderReservationController {
         return ResponseEntity.ok(ApiResponse.ok(orderReservationService.listOrdersByUser(resolvedUserId)));
     }
 
+    @GetMapping("/orders/track")
+    public ResponseEntity<ApiResponse<OrderDto>> trackPublicOrder(
+            @RequestParam String orderCode,
+            @RequestParam String phone
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(orderReservationService.trackPublicOrder(orderCode, phone)));
+    }
+
     @GetMapping("/orders/{orderCode}")
     public ResponseEntity<ApiResponse<OrderDto>> getOrderByCode(
             @PathVariable String orderCode,
@@ -183,6 +191,14 @@ public class OrderReservationController {
     @PostMapping("/internal/orders/{orderCode}/mark-paid")
     public ResponseEntity<ApiResponse<OrderDto>> markOrderPaid(@PathVariable String orderCode) {
         return ResponseEntity.ok(ApiResponse.ok("Đã xác nhận thanh toán đơn hàng.", orderReservationService.markOrderPaid(orderCode)));
+    }
+
+    @PostMapping("/internal/orders/{orderCode}/confirm-cod")
+    public ResponseEntity<ApiResponse<OrderDto>> confirmCodOrder(@PathVariable String orderCode) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã xác nhận đơn hàng thanh toán khi nhận hàng (COD).",
+                orderReservationService.confirmCodOrder(orderCode)
+        ));
     }
 
     @PostMapping("/internal/orders/{orderCode}/mark-refunded")
