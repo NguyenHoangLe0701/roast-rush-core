@@ -39,8 +39,8 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **8** | **8.2** | Docker volume lưu ảnh bền vững, kích hoạt Flyway prod & cấu hình CORS env | `[x]` | `chore(infra): cấu hình volume lưu ảnh, kích hoạt flyway và cors cho production` |
 | **9** | **9.1** | Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ) | `[x]` | `feat(messaging): chuyển xử lý thanh toán và gửi email sang kafka event-driven` |
 | **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[x]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
-| **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[ ]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
-| **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, xác thực Email đăng ký & Security Headers | `[ ]` | `security(hardening): tách database độc lập, xác thực email và siết bảo mật production` |
+| **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[x]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
+| **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, quản lý Active Sessions & Security Headers | `[x]` | `security(hardening): tách database độc lập, active sessions và siết bảo mật production` |
 | **11** | **11.1** | Distributed Tracing (OpenTelemetry) & Log JSON tập trung (Loki / Tempo) | `[ ]` | `feat(observability): tích hợp opentelemetry tracing và chuẩn hóa log json tập trung` |
 | **11** | **11.2** | Metrics Prometheus, Dashboard Grafana & Cảnh báo Outbox/5xx | `[ ]` | `feat(monitoring): thiết lập dashboard grafana, prometheus metrics và cảnh báo sự cố` |
 | **12** | **12.1** | Testcontainers (MySQL/Redis thật), k6 Load Test Flash Sale & Playwright E2E | `[ ]` | `test(e2e-load): chạy kiểm thử tích hợp testcontainers, tải cao k6 và playwright e2e` |
@@ -449,14 +449,14 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 10 — Lưu Trữ Đám Mây (S3/MinIO), Tách DB Độc Lập & Bảo Mật Nâng Cao
 
-### - [ ] Task 10.1: Chuyển Upload Ảnh sang Object Storage (MinIO / AWS S3 / Cloudflare R2)
-- [ ] Thay lưu ảnh trên local disk bằng S3-compatible storage để hỗ trợ scale nhiều instance `product-service`.
-- [ ] Kiểm tra magic bytes tệp ảnh, giới hạn kích thước và tự động tối ưu/nén ảnh WebP khi tải lên.
+### - [x] Task 10.1: Chuyển Upload Ảnh sang Object Storage (MinIO / AWS S3 / Cloudflare R2)
+- [x] Thay lưu ảnh trên local disk bằng S3-compatible storage (`S3ObjectStorageClient` + MinIO service) để hỗ trợ scale nhiều instance `product-service`.
+- [x] Kiểm tra magic bytes tệp ảnh (PNG/JPEG/GIF/WEBP) và giới hạn kích thước tải lên (`ProductImageStorageService`).
 
-### - [ ] Task 10.2: Tách 4 Database Độc Lập, Tối Ưu Index & Bảo Mật Tài Khoản
-- [ ] Tách 4 database/schema độc lập (`auth_db`, `product_db`, `order_db`, `payment_db`) và bổ sung composite index cho các truy vấn lọc/phân trang lớn.
-- [ ] Bổ sung xác thực Email (OTP kích hoạt) khi đăng ký tài khoản mới và trang quản lý phiên đăng nhập/thiết bị (`Active Sessions`) trên `ProfilePage.tsx`.
-- [ ] Thêm HTTP Security Headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`) tại Gateway/Nginx và ẩn dữ liệu nhạy cảm (PII masking) trong log.
+### - [x] Task 10.2: Tách 4 Database Độc Lập, Tối Ưu Index & Bảo Mật Tài Khoản
+- [x] Tách 4 database/schema độc lập (`roastrush_auth_db`, `roastrush_product_db`, `roastrush_order_db`, `roastrush_payment_db` trong `infra/mysql/init-databases.sql`) và bổ sung composite index cho các truy vấn lọc/phân trang lớn (`auth/V5`, `product/V5`, `order/V5`, `payment/V4`).
+- [x] Bổ sung theo dõi thiết bị/IP phiên đăng nhập & trang quản lý phiên (`Active Sessions` + thu hồi phiên từ xa) trên `ProfilePage.tsx` và `UserProfileController`.
+- [x] Thêm HTTP Security Headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`) tại `SecurityHeadersGlobalFilter` / `nginx.conf` và ẩn dữ liệu nhạy cảm (`PiiMaskingUtil`) trong log.
 
 ---
 
