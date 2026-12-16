@@ -17,7 +17,8 @@ public enum AuthErrorCode implements ErrorCode {
     AUTH_PASSWORD_MISMATCH("AUTH_PASSWORD_MISMATCH", "Mật khẩu hiện tại không chính xác.", HttpStatus.BAD_REQUEST),
     AUTH_PASSWORD_SAME_AS_OLD("AUTH_PASSWORD_SAME_AS_OLD", "Mật khẩu mới phải khác mật khẩu hiện tại.", HttpStatus.BAD_REQUEST),
     AUTH_RESET_OTP_INVALID("AUTH_RESET_OTP_INVALID", "Mã xác thực OTP không hợp lệ hoặc đã hết hạn.", HttpStatus.BAD_REQUEST),
-    AUTH_RATE_LIMITED("AUTH_RATE_LIMITED", "Bạn thao tác quá nhiều lần. Vui lòng thử lại sau ít phút.", HttpStatus.TOO_MANY_REQUESTS);
+    AUTH_RATE_LIMITED("AUTH_RATE_LIMITED", "Bạn thao tác quá nhiều lần. Vui lòng thử lại sau ít phút.", HttpStatus.TOO_MANY_REQUESTS),
+    ADDRESS_NOT_FOUND("ADDRESS_NOT_FOUND", "Không tìm thấy địa chỉ giao hàng.", HttpStatus.NOT_FOUND);
 
     private final String code;
     private final String message;
