@@ -11,5 +11,9 @@ public interface SettlementOutboxRepository extends JpaRepository<SettlementOutb
     List<SettlementOutboxEntity> findByStatusAndNextRetryAtBefore(String status, Instant before);
 
     List<SettlementOutboxEntity> findByOrderCode(String orderCode);
+
+    List<SettlementOutboxEntity> findAllByOrderByCreatedAtDesc();
+
+    List<SettlementOutboxEntity> findByStatusOrderByCreatedAtDesc(String status);
 }
 

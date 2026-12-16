@@ -583,6 +583,38 @@ public class PaymentWebhookService {
     }
 
     @Transactional(readOnly = true)
+    public List<SettlementOutboxEntity> listOutboxEntries(String statusFilter) {
+        if (!StringUtils.hasText(statusFilter) || "ALL".equalsIgnoreCase(statusFilter.trim())) {
+            return settlementOutboxRepository.findAllByOrderByCreatedAtDesc();
+        }
+        return settlementOutboxRepository.findByStatusOrderByCreatedAtDesc(
+                statusFilter.trim().toUpperCase(Locale.ROOT)
+        );
+    }
+
+    @Transactional
+    public SettlementOutboxEntity retryOutboxEntry(String outboxId, String actorId, String actorEmail) {
+        SettlementOutboxEntity entry = settlementOutboxRepository.findById(outboxId)
+                .orElseThrow(() -> new AppException(PaymentErrorCode.PAYMENT_NOT_FOUND,
+                        "Không tìm thấy bản ghi Outbox cần gửi lại."));
+        String previousStatus = entry.getStatus();
+        entry.setStatus("PENDING");
+        entry.setNextRetryAt(Instant.now());
+        dispatchOutboxEntry(entry);
+        downstreamSettlementClient.recordAuditLog(
+                actorId,
+                actorEmail,
+                "OUTBOX_RETRIED",
+                "PAYMENT_OUTBOX",
+                outboxId,
+                "Thử gửi lại Settlement Outbox cho đơn " + entry.getOrderCode(),
+                "status=" + previousStatus + ",attempts=" + entry.getAttempts(),
+                "status=" + entry.getStatus()
+        );
+        return entry;
+    }
+
+    @Transactional(readOnly = true)
     public List<PaymentTransactionEntity> listTransactions() {
         return paymentTransactionRepository.findAll();
     }

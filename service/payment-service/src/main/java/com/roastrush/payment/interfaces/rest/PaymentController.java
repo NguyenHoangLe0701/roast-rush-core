@@ -5,6 +5,7 @@ import com.roastrush.common.dto.PageResponse;
 import com.roastrush.payment.application.dto.*;
 import com.roastrush.payment.application.service.PaymentWebhookService;
 import com.roastrush.payment.domain.entity.PaymentTransactionEntity;
+import com.roastrush.payment.domain.entity.SettlementOutboxEntity;
 import com.roastrush.payment.domain.model.PaymentProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -117,6 +118,25 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã hoàn tiền giao dịch và cập nhật đơn hàng sang REFUNDED.",
                 paymentWebhookService.refundTransaction(transactionId, reason, actorId, actorEmail)
+        ));
+    }
+
+    @GetMapping("/admin/payments/outbox")
+    public ResponseEntity<ApiResponse<List<SettlementOutboxEntity>>> listOutboxEntries(
+            @RequestParam(required = false) String status
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.listOutboxEntries(status)));
+    }
+
+    @PostMapping("/admin/payments/outbox/{outboxId}/retry")
+    public ResponseEntity<ApiResponse<SettlementOutboxEntity>> retryOutboxEntry(
+            @PathVariable String outboxId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã thực hiện gửi lại bản ghi Settlement Outbox.",
+                paymentWebhookService.retryOutboxEntry(outboxId, actorId, actorEmail)
         ));
     }
 
