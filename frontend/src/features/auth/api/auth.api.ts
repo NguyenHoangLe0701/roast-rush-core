@@ -1,5 +1,5 @@
 import { axiosClient } from '../../../lib/http/axiosClient';
-import { ApiResponse } from '../../../types/domain.types';
+import { ApiResponse, UserAddress } from '../../../types/domain.types';
 
 export interface AuthUserDto {
   id: string;
@@ -48,6 +48,17 @@ export interface ResetPasswordPayload {
   email: string;
   otp: string;
   newPassword: string;
+}
+
+export interface UpsertUserAddressPayload {
+  label?: string;
+  recipientName: string;
+  recipientPhone: string;
+  province: string;
+  district?: string;
+  ward?: string;
+  streetAddress: string;
+  defaultAddress?: boolean;
 }
 
 export const authApi = {
@@ -107,6 +118,41 @@ export const authApi = {
 
   resetPasswordApi: async (payload: ResetPasswordPayload): Promise<ApiResponse<void>> => {
     const { data } = await axiosClient.post<ApiResponse<void>>('/auth/reset-password', payload);
+    return data;
+  },
+
+  getAddressesApi: async (): Promise<ApiResponse<UserAddress[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<UserAddress[]>>('/users/addresses');
+    return data;
+  },
+
+  createAddressApi: async (payload: UpsertUserAddressPayload): Promise<ApiResponse<UserAddress>> => {
+    const { data } = await axiosClient.post<ApiResponse<UserAddress>>('/users/addresses', payload);
+    return data;
+  },
+
+  updateAddressApi: async (
+    addressId: string,
+    payload: UpsertUserAddressPayload
+  ): Promise<ApiResponse<UserAddress>> => {
+    const { data } = await axiosClient.put<ApiResponse<UserAddress>>(
+      `/users/addresses/${addressId}`,
+      payload
+    );
+    return data;
+  },
+
+  setDefaultAddressApi: async (addressId: string): Promise<ApiResponse<UserAddress[]>> => {
+    const { data } = await axiosClient.patch<ApiResponse<UserAddress[]>>(
+      `/users/addresses/${addressId}/default`
+    );
+    return data;
+  },
+
+  deleteAddressApi: async (addressId: string): Promise<ApiResponse<UserAddress[]>> => {
+    const { data } = await axiosClient.delete<ApiResponse<UserAddress[]>>(
+      `/users/addresses/${addressId}`
+    );
     return data;
   },
 };

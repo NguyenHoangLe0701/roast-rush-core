@@ -230,6 +230,7 @@ export interface Order {
   orderCode: string;               // e.g., "RR-20261118-8921"
   userId: UUID;
   status: OrderStatus;
+  paymentMethod?: PaymentProvider;
   items: OrderItem[];
   shippingAddress: ShippingAddress;
   subtotalAmountVnd: number;
@@ -249,6 +250,21 @@ export interface Order {
 export enum PaymentProvider {
   VNPAY = 'VNPAY',
   MOMO = 'MOMO',
+  VIETQR = 'VIETQR',
+  COD = 'COD',
+}
+
+export interface UserAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  recipientPhone: string;
+  province: string;
+  district?: string | null;
+  ward?: string | null;
+  streetAddress: string;
+  defaultAddress: boolean;
+  fullAddress: string;
 }
 
 export enum PaymentStatus {

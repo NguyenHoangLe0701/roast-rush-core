@@ -127,6 +127,7 @@ export interface CreateOrderReservationPayload {
   totalPayableVnd: number;
   ttlMinutes?: number;
   voucherCode?: string;
+  paymentMethod?: PaymentProvider;
   items?: Array<{
     skuId: string;
     productName: string;
@@ -159,6 +160,7 @@ export interface UpdateOrderCheckoutPayload {
   ward?: string;
   deliveryNote?: string;
   voucherCode?: string;
+  paymentMethod?: PaymentProvider;
   items?: CreateOrderReservationPayload['items'];
 }
 
@@ -174,6 +176,8 @@ export interface InitiatePaymentResponseDto {
   transferContent: string;
   idempotencyKey: string;
   expiresAt: string;
+  codConfirmed?: boolean;
+  status?: string;
 }
 
 export interface PaymentStatusDto {
@@ -190,6 +194,7 @@ export interface PublicSettingsDto {
   freeShippingThresholdVnd: number;
   vnpayEnabled: boolean;
   momoEnabled: boolean;
+  codEnabled?: boolean;
 }
 
 export interface BackendReservationDto {
@@ -702,6 +707,7 @@ export const adminApi = {
       vnpayVerifyHmac: boolean;
       momoEnabled: boolean;
       momoVerifyHmac: boolean;
+      codEnabled?: boolean;
     }>
   > => {
     const { data } = await axiosClient.get('/admin/settings');
@@ -715,6 +721,7 @@ export const adminApi = {
     vnpayVerifyHmac: boolean;
     momoEnabled: boolean;
     momoVerifyHmac: boolean;
+    codEnabled?: boolean;
   }): Promise<ApiResponse<unknown>> => {
     const { data } = await axiosClient.put('/admin/settings', payload);
     return data;
