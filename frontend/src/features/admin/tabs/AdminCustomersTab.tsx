@@ -22,6 +22,8 @@ import { formatVnd } from '../../../data/mockData';
 import { Order } from '../../../types/domain.types';
 import { PaginationBar } from '../../../components/common/PaginationBar';
 import { CustomDropdown } from '../../../components/common/CustomDropdown';
+import { useDebounce } from '../../../hooks/useDebounce';
+import { adminApi } from '../api/admin.api';
 
 interface AdminCustomersTabProps {
   searchKeyword: string;
@@ -82,6 +84,11 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [sortBy, setSortBy] = useState<CustomerSortBy>('SPENT_DESC');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(5);
+  const [pagedCustomers, setPagedCustomers] = useState<CustomerMember[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const debouncedKeyword = useDebounce(searchKeyword, 300);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -96,12 +103,16 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   // Sync modal snapshot if customer data changes (tier/status/orders)
   const activeModalCustomer = useMemo(() => {
     if (!selectedCustomer) return null;
-    return customers.find((c) => c.id === selectedCustomer.id) ?? selectedCustomer;
-  }, [customers, selectedCustomer]);
+    return (
+      pagedCustomers.find((c) => c.id === selectedCustomer.id) ??
+      customers.find((c) => c.id === selectedCustomer.id) ??
+      selectedCustomer
+    );
+  }, [customers, pagedCustomers, selectedCustomer]);
 
   // Customer-specific KPIs
   const customerKpis = useMemo(() => {
-    const totalCount = customers.length;
+    const totalCount = customers.length || totalElements;
     const vipCount = customers.filter((c) => c.tier === 'ROASTER_VIP').length;
     const goldCount = customers.filter((c) => c.tier === 'GOLD').length;
     const activeCount = customers.filter((c) => c.status === 'ACTIVE').length;
@@ -113,50 +124,44 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       activeCount,
       totalAccumulatedSpend,
     };
-  }, [customers]);
-
-  // Filtered + sorted list
-  const filteredCustomers = useMemo(() => {
-    const kw = searchKeyword.trim().toLowerCase();
-    const list = customers.filter((c) => {
-      if (tierFilter !== 'ALL' && c.tier !== tierFilter) return false;
-      if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
-      if (kw) {
-        const matched =
-          c.name.toLowerCase().includes(kw) ||
-          c.email.toLowerCase().includes(kw) ||
-          c.phone.toLowerCase().includes(kw) ||
-          c.address.toLowerCase().includes(kw) ||
-          c.id.toLowerCase().includes(kw);
-        if (!matched) return false;
-      }
-      return true;
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === 'SPENT_DESC') return b.totalSpent - a.totalSpent;
-      if (sortBy === 'ORDERS_DESC') return b.ordersCount - a.ordersCount;
-      return new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime();
-    });
-  }, [customers, searchKeyword, tierFilter, statusFilter, sortBy]);
+  }, [customers, totalElements]);
 
   // Auto reset to page 0 when filters change
   useEffect(() => {
     setPage(0);
-  }, [searchKeyword, tierFilter, statusFilter, sortBy, pageSize]);
+  }, [debouncedKeyword, tierFilter, statusFilter, sortBy, pageSize]);
 
-  // Clamp page if total pages shrinks (e.g., after demo reset)
   useEffect(() => {
-    const maxPage = Math.max(0, Math.ceil(filteredCustomers.length / pageSize) - 1);
-    if (page > maxPage) {
-      setPage(maxPage);
-    }
-  }, [filteredCustomers.length, page, pageSize]);
-
-  const paginatedCustomers = useMemo(() => {
-    const start = page * pageSize;
-    return filteredCustomers.slice(start, start + pageSize);
-  }, [filteredCustomers, page, pageSize]);
+    let cancelled = false;
+    setIsLoadingPage(true);
+    adminApi
+      .getCustomersPage({
+        page,
+        size: pageSize,
+        keyword: debouncedKeyword,
+        tier: tierFilter,
+        status: statusFilter,
+        sort: sortBy,
+      })
+      .then((res) => {
+        if (!cancelled && res.success && res.data) {
+          setPagedCustomers(res.data.content);
+          setTotalElements(res.data.totalElements);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPagedCustomers([]);
+          setTotalElements(0);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingPage(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, pageSize, debouncedKeyword, tierFilter, statusFilter, sortBy, reloadTick]);
 
   const customerOrders = useMemo(() => {
     if (!activeModalCustomer) return [];
@@ -170,13 +175,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     });
   }, [activeModalCustomer, orderHistory]);
 
-  const handleCreateCustomer = (e: React.FormEvent) => {
+  const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim() || !newPhone.trim()) {
       setFormFeedback('Vui lòng nhập đầy đủ Họ tên, Email và Số điện thoại.');
       return;
     }
-    createCustomerMember({
+    await createCustomerMember({
       name: newName.trim(),
       email: newEmail.trim(),
       phone: newPhone.trim(),
@@ -190,6 +195,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     setNewTier('MEMBER');
     setFormFeedback('Đã thêm hội viên mới vào danh sách và đồng bộ hệ thống.');
     setPage(0);
+    setReloadTick((t) => t + 1);
     setTimeout(() => setFormFeedback(null), 4000);
   };
 
@@ -207,7 +213,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       'Ngày tham gia',
     ];
     const escapeCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const rows = filteredCustomers.map((c) =>
+    const rows = pagedCustomers.map((c) =>
       [
         c.id,
         c.name,
@@ -488,14 +494,20 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 text-sm">
-              {paginatedCustomers.length === 0 ? (
+              {isLoadingPage ? (
+                <tr>
+                  <td colSpan={7} className="py-14 text-center text-stone-400 text-sm">
+                    Đang tải danh sách hội viên từ máy chủ...
+                  </td>
+                </tr>
+              ) : pagedCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-14 text-center text-stone-400 text-sm">
                     Không tìm thấy hội viên nào phù hợp với bộ lọc hoặc từ khóa hiện tại.
                   </td>
                 </tr>
               ) : (
-                paginatedCustomers.map((member) => (
+                pagedCustomers.map((member) => (
                   <tr key={member.id} className="hover:bg-stone-50/70 transition-colors">
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-3">
@@ -523,9 +535,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       <CustomDropdown
                         value={member.tier}
                         options={TIER_OPTIONS}
-                        onChange={(nextTier) =>
-                          updateCustomerTierAndStatus(member.id, nextTier, member.status)
-                        }
+                        onChange={async (nextTier) => {
+                          await updateCustomerTierAndStatus(member.id, nextTier, member.status);
+                          setReloadTick((t) => t + 1);
+                        }}
                         buttonClassName={`text-xs font-bold py-1 px-2.5 border ${getTierBadgeStyle(
                           member.tier
                         )}`}
@@ -534,13 +547,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     <td className="py-4 px-4">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateCustomerTierAndStatus(
+                        onClick={async () => {
+                          await updateCustomerTierAndStatus(
                             member.id,
                             member.tier,
                             member.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE'
-                          )
-                        }
+                          );
+                          setReloadTick((t) => t + 1);
+                        }}
                         title="Bấm để chuyển đổi trạng thái tài khoản"
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
                           member.status === 'ACTIVE'
@@ -585,7 +599,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         <PaginationBar
           page={page}
           size={pageSize}
-          totalElements={filteredCustomers.length}
+          totalElements={totalElements}
           onPageChange={setPage}
           onSizeChange={(nextSize) => setPageSize(nextSize)}
         />
