@@ -13,6 +13,10 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -22,6 +26,12 @@ spring:
 app:
   flashsale:
     redis-enabled: ${FLASHSALE_REDIS_ENABLED:false}
+  uploads:
+    dir: ${PRODUCT_UPLOAD_DIR:./uploads/products}
+  interservice:
+    enabled: ${INTERSERVICE_ENABLED:false}
+  services:
+    order-url: ${ORDER_SERVICE_URL:http://localhost:8083}
 
 management:
   endpoints:

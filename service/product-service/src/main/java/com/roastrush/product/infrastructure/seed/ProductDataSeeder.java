@@ -1,13 +1,17 @@
 package com.roastrush.product.infrastructure.seed;
 
+import com.roastrush.product.domain.entity.FlashSaleCampaignEntity;
 import com.roastrush.product.domain.entity.FlashSaleItemEntity;
 import com.roastrush.product.domain.entity.ProductEntity;
+import com.roastrush.product.domain.entity.ProductSkuEntity;
 import com.roastrush.product.domain.entity.VoucherEntity;
 import com.roastrush.product.domain.model.ProcessMethod;
 import com.roastrush.product.domain.model.RoastLevel;
 import com.roastrush.product.domain.model.VoucherDiscountType;
+import com.roastrush.product.domain.repository.FlashSaleCampaignRepository;
 import com.roastrush.product.domain.repository.FlashSaleItemRepository;
 import com.roastrush.product.domain.repository.ProductRepository;
+import com.roastrush.product.domain.repository.ProductSkuRepository;
 import com.roastrush.product.domain.repository.VoucherRepository;
 import com.roastrush.product.infrastructure.engine.FlashSaleLuaEngine;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 
 @Slf4j
@@ -25,6 +31,8 @@ public class ProductDataSeeder implements CommandLineRunner {
     public static final String FLASH_SALE_CAMPAIGN_ID = "camp-geisha-2026";
 
     private final ProductRepository productRepository;
+    private final ProductSkuRepository productSkuRepository;
+    private final FlashSaleCampaignRepository flashSaleCampaignRepository;
     private final FlashSaleItemRepository flashSaleItemRepository;
     private final VoucherRepository voucherRepository;
     private final FlashSaleLuaEngine flashSaleLuaEngine;
@@ -102,6 +110,60 @@ public class ProductDataSeeder implements CommandLineRunner {
                             .active(true)
                             .build()
             ));
+        }
+
+        if (productSkuRepository.count() == 0) {
+            List<ProductEntity> products = productRepository.findAll();
+            for (ProductEntity p : products) {
+                productSkuRepository.saveAll(List.of(
+                        ProductSkuEntity.builder()
+                                .id("sku-" + p.getId())
+                                .productId(p.getId())
+                                .skuCode(p.getSkuCode())
+                                .weightGrams(250)
+                                .grindOption("WHOLE_BEAN")
+                                .basePriceVnd(p.getBasePriceVnd())
+                                .availableStock(p.getAvailableStock())
+                                .reservedStock(0)
+                                .active(true)
+                                .build(),
+                        ProductSkuEntity.builder()
+                                .id("sku-" + p.getId() + "-500")
+                                .productId(p.getId())
+                                .skuCode(p.getSkuCode().replace("250G", "500G").replace("-WB", "-V60"))
+                                .weightGrams(500)
+                                .grindOption("POUR_OVER_V60")
+                                .basePriceVnd(Math.round(p.getBasePriceVnd() * 1.9))
+                                .availableStock(Math.max(5, p.getAvailableStock() / 2))
+                                .reservedStock(0)
+                                .active(true)
+                                .build(),
+                        ProductSkuEntity.builder()
+                                .id("sku-" + p.getId() + "-1000")
+                                .productId(p.getId())
+                                .skuCode(p.getSkuCode().replace("250G", "1KG"))
+                                .weightGrams(1000)
+                                .grindOption("ESPRESSO")
+                                .basePriceVnd(Math.round(p.getBasePriceVnd() * 3.6))
+                                .availableStock(Math.max(3, p.getAvailableStock() / 3))
+                                .reservedStock(0)
+                                .active(true)
+                                .build()
+                ));
+            }
+        }
+
+        if (flashSaleCampaignRepository.count() == 0) {
+            ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+            ZonedDateTime now = ZonedDateTime.now(zone);
+            flashSaleCampaignRepository.save(FlashSaleCampaignEntity.builder()
+                    .id(FLASH_SALE_CAMPAIGN_ID)
+                    .title("LIMITED MICRO-LOT ROAST DROP — WINTER 2026")
+                    .bannerUrl("https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1400&q=80")
+                    .startTime(now.toLocalDate().atStartOfDay(zone).toInstant())
+                    .endTime(now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant())
+                    .status("ACTIVE")
+                    .build());
         }
 
         if (flashSaleItemRepository.count() == 0) {

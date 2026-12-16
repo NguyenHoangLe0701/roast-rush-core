@@ -1,17 +1,25 @@
 package com.roastrush.product.interfaces.rest;
 
 import com.roastrush.common.dto.ApiResponse;
+import com.roastrush.common.dto.PageResponse;
 import com.roastrush.product.application.dto.*;
 import com.roastrush.product.application.service.ProductFlashSaleService;
+import com.roastrush.product.application.service.ProductImageStorageService;
 import com.roastrush.product.domain.entity.FlashSaleItemEntity;
 import com.roastrush.product.domain.entity.VoucherEntity;
+import com.roastrush.product.infrastructure.client.AdminAuditClient;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -19,6 +27,8 @@ import java.util.Map;
 public class ProductCatalogController {
 
     private final ProductFlashSaleService service;
+    private final ProductImageStorageService imageStorageService;
+    private final AdminAuditClient adminAuditClient;
 
     @GetMapping("/products")
     public ResponseEntity<ApiResponse<List<ProductDto>>> listProducts() {
@@ -30,28 +40,183 @@ public class ProductCatalogController {
         return ResponseEntity.ok(ApiResponse.ok(service.getProductBySlug(slug)));
     }
 
+    @GetMapping("/admin/products")
+    public ResponseEntity<ApiResponse<PageResponse<ProductDto>>> listAdminProductsPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) Boolean lowStockOnly,
+            @RequestParam(defaultValue = "UPDATED_DESC") String sort
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                service.listAdminProductsPage(page, size, keyword, active, lowStockOnly, sort)
+        ));
+    }
+
+    @PostMapping(value = "/admin/products/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ProductImageStorageService.StoredImageResult>> uploadProductImage(
+            @RequestParam("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã tải lên ảnh sản phẩm.",
+                imageStorageService.storeImage(file)
+        ));
+    }
+
+    @GetMapping("/products/images/{filename:.+}")
+    public ResponseEntity<Resource> getProductImage(@PathVariable String filename) {
+        ProductImageStorageService.LoadedImageResult loaded = imageStorageService.loadImage(filename);
+        return ResponseEntity.ok()
+                .contentType(loaded.mediaType())
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
+                .body(loaded.resource());
+    }
+
     @PostMapping("/admin/products")
-    public ResponseEntity<ApiResponse<ProductDto>> createProduct(@Valid @RequestBody CreateProductRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã tạo sản phẩm mới.", service.createProduct(request)));
+    public ResponseEntity<ApiResponse<ProductDto>> createProduct(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @Valid @RequestBody CreateProductRequest request
+    ) {
+        ProductDto created = service.createProduct(request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "PRODUCT_CREATED",
+                "PRODUCT",
+                created.getId(),
+                "Tạo sản phẩm mới: " + created.getName(),
+                null,
+                "price=" + request.getBasePriceVnd() + ",stock=" + request.getAvailableStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã tạo sản phẩm mới.", created));
     }
 
     @PutMapping("/admin/products/{productId}")
     public ResponseEntity<ApiResponse<ProductDto>> updateProduct(
             @PathVariable String productId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @RequestBody UpdateProductRequest request
     ) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật sản phẩm.", service.updateProduct(productId, request)));
+        ProductDto updated = service.updateProduct(productId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "PRODUCT_UPDATED",
+                "PRODUCT",
+                productId,
+                "Cập nhật sản phẩm " + updated.getName(),
+                null,
+                "price=" + request.getBasePriceVnd() + ",stock=" + request.getAvailableStock() + ",active=" + updated.isActive()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật sản phẩm.", updated));
+    }
+
+    @DeleteMapping("/admin/products/{productId}")
+    public ResponseEntity<ApiResponse<ProductDto>> discontinueProduct(
+            @PathVariable String productId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
+        ProductDto discontinued = service.discontinueProduct(productId);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "PRODUCT_DISCONTINUED",
+                "PRODUCT",
+                productId,
+                "Ngừng kinh doanh sản phẩm " + discontinued.getName(),
+                "active=true",
+                "active=false"
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã ngừng kinh doanh sản phẩm.", discontinued));
+    }
+
+    @PostMapping("/admin/products/{productId}/skus")
+    public ResponseEntity<ApiResponse<ProductDto>> addProductSku(
+            @PathVariable String productId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @Valid @RequestBody CreateProductSkuRequest request
+    ) {
+        ProductDto updated = service.addProductSku(productId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "SKU_CREATED",
+                "PRODUCT",
+                productId,
+                "Thêm biến thể SKU " + request.getSkuCode() + " (" + request.getWeightGrams() + "g)",
+                null,
+                "price=" + request.getBasePriceVnd() + ",stock=" + request.getAvailableStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã thêm biến thể SKU mới.", updated));
+    }
+
+    @PutMapping("/admin/products/{productId}/skus/{skuId}")
+    public ResponseEntity<ApiResponse<ProductDto>> updateProductSku(
+            @PathVariable String productId,
+            @PathVariable String skuId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @RequestBody UpdateProductSkuRequest request
+    ) {
+        ProductDto updated = service.updateProductSku(productId, skuId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "SKU_UPDATED",
+                "PRODUCT",
+                skuId,
+                "Cập nhật biến thể SKU " + skuId + " của sản phẩm " + productId,
+                null,
+                "price=" + request.getBasePriceVnd() + ",stock=" + request.getAvailableStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật biến thể SKU.", updated));
+    }
+
+    @DeleteMapping("/admin/products/{productId}/skus/{skuId}")
+    public ResponseEntity<ApiResponse<ProductDto>> deleteProductSku(
+            @PathVariable String productId,
+            @PathVariable String skuId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
+        ProductDto updated = service.deleteProductSku(productId, skuId);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "SKU_DELETED",
+                "PRODUCT",
+                skuId,
+                "Xóa biến thể SKU " + skuId + " khỏi sản phẩm " + productId,
+                null,
+                "deleted=true"
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã xóa biến thể SKU.", updated));
     }
 
     @PatchMapping("/admin/skus/{productId}/stock")
     public ResponseEntity<ApiResponse<ProductDto>> updateStock(
             @PathVariable String productId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @Valid @RequestBody UpdateStockRequest request
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                "Đã cập nhật tồn kho SKU.",
-                service.updateProductStock(productId, request.getAvailableStock())
-        ));
+        ProductDto updated = service.updateProductStock(productId, request.getAvailableStock());
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "STOCK_UPDATED",
+                "PRODUCT",
+                productId,
+                "Cập nhật tồn kho sản phẩm " + updated.getName() + " = " + request.getAvailableStock(),
+                null,
+                "availableStock=" + request.getAvailableStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật tồn kho SKU.", updated));
     }
 
     @GetMapping("/flash-sales/items")
@@ -64,20 +229,112 @@ public class ProductCatalogController {
         return ResponseEntity.ok(ApiResponse.ok(service.getActiveCampaign()));
     }
 
+    @GetMapping("/admin/flash-sales/campaigns")
+    public ResponseEntity<ApiResponse<List<FlashSaleCampaignDto>>> listAllCampaigns() {
+        return ResponseEntity.ok(ApiResponse.ok(service.listAllCampaigns()));
+    }
+
+    @PostMapping("/admin/flash-sales/campaigns")
+    public ResponseEntity<ApiResponse<FlashSaleCampaignDto>> createCampaign(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @Valid @RequestBody CreateFlashSaleCampaignRequest request
+    ) {
+        FlashSaleCampaignDto created = service.createCampaign(request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "FLASH_SALE_CAMPAIGN_CREATED",
+                "FLASH_SALE",
+                created.getId(),
+                "Tạo chiến dịch Flash Sale: " + created.getTitle(),
+                null,
+                "status=" + created.getStatus()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã tạo chiến dịch Flash Sale mới.", created));
+    }
+
+    @PutMapping("/admin/flash-sales/campaigns/{campaignId}")
+    public ResponseEntity<ApiResponse<FlashSaleCampaignDto>> updateCampaign(
+            @PathVariable String campaignId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @RequestBody UpdateFlashSaleCampaignRequest request
+    ) {
+        FlashSaleCampaignDto updated = service.updateCampaign(campaignId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "FLASH_SALE_CAMPAIGN_UPDATED",
+                "FLASH_SALE",
+                campaignId,
+                "Cập nhật chiến dịch Flash Sale " + updated.getTitle(),
+                null,
+                "status=" + updated.getStatus()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật chiến dịch Flash Sale.", updated));
+    }
+
     @PostMapping("/admin/flash-sales/{campaignId}/items")
     public ResponseEntity<ApiResponse<FlashSaleItemEntity>> addFlashSaleItem(
             @PathVariable String campaignId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @Valid @RequestBody CreateFlashSaleItemRequest request
     ) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã thêm suất Flash Sale.", service.addFlashSaleItem(campaignId, request)));
+        FlashSaleItemEntity item = service.addFlashSaleItem(campaignId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "FLASH_SALE_ITEM_CREATED",
+                "FLASH_SALE",
+                item.getId(),
+                "Thêm suất Flash Sale " + item.getProductName(),
+                null,
+                "salePrice=" + item.getSalePriceVnd() + ",stock=" + item.getTotalAllocatedStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã thêm suất Flash Sale.", item));
     }
 
     @PatchMapping("/admin/flash-sales/items/{itemId}")
     public ResponseEntity<ApiResponse<FlashSaleItemEntity>> updateFlashSaleItem(
             @PathVariable String itemId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @RequestBody UpdateFlashSaleItemRequest request
     ) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật suất Flash Sale.", service.updateFlashSaleItem(itemId, request)));
+        FlashSaleItemEntity item = service.updateFlashSaleItem(itemId, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "FLASH_SALE_ITEM_UPDATED",
+                "FLASH_SALE",
+                itemId,
+                "Cập nhật suất Flash Sale " + item.getProductName(),
+                null,
+                "salePrice=" + item.getSalePriceVnd() + ",remaining=" + item.getRemainingStock()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật suất Flash Sale.", item));
+    }
+
+    @DeleteMapping("/admin/flash-sales/items/{itemId}")
+    public ResponseEntity<ApiResponse<Void>> deleteFlashSaleItem(
+            @PathVariable String itemId,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
+        service.deleteFlashSaleItem(itemId);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "FLASH_SALE_ITEM_DELETED",
+                "FLASH_SALE",
+                itemId,
+                "Gỡ suất Flash Sale " + itemId,
+                null,
+                "deleted=true"
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã gỡ suất khỏi chiến dịch Flash Sale.", null));
     }
 
     @PostMapping("/flash-sales/reserve")

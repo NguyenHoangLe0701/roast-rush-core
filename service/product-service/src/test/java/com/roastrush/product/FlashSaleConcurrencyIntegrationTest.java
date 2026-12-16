@@ -1,5 +1,6 @@
 package com.roastrush.product;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.roastrush.product.application.dto.ReserveFlashSaleRequest;
 import com.roastrush.product.application.dto.ValidateVoucherRequest;
@@ -12,7 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@TestPropertySource(properties = "app.uploads.dir=${java.io.tmpdir}/roastrush-test-uploads")
 class FlashSaleConcurrencyIntegrationTest {
 
     @Autowired
@@ -285,6 +289,144 @@ class FlashSaleConcurrencyIntegrationTest {
                         .header("X-Internal-Secret", "roastrush-local-internal-dev")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"skuId\":\"sku-prod-02\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("8. Admin products pagination, real image upload, multi-SKU CRUD & soft-delete succeed")
+    void adminProductsPaginationImageUploadMultiSkuAndDiscontinue_succeed() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/products")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(2))
+                .andExpect(jsonPath("$.data.content.length()").value(2));
+
+        MockMultipartFile validImg = new MockMultipartFile(
+                "file",
+                "geisha.png",
+                "image/png",
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+        );
+        MvcResult uploadRes = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/admin/products/upload-image")
+                                .file(validImg)
+                                .header("X-User-Role", "ADMIN")
+                                .header("X-User-Email", "admin@roastrush.vn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").isNotEmpty())
+                .andReturn();
+
+        String uploadedUrl = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).at("/data/url").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(uploadedUrl))
+                .andExpect(status().isOk());
+
+        MockMultipartFile invalidFile = new MockMultipartFile(
+                "file",
+                "malicious.txt",
+                "text/plain",
+                "not-an-image".getBytes()
+        );
+        mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/admin/products/upload-image")
+                                .file(invalidFile)
+                                .header("X-User-Role", "ADMIN")
+                                .header("X-User-Email", "admin@roastrush.vn"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PRODUCT_INVALID_IMAGE"));
+
+        String createProdBody = "{\"name\":\"Guatemala Pacamara\",\"originCountry\":\"Guatemala\",\"region\":\"Huehuetenango\","
+                + "\"skuCode\":\"GTM-PAC-250\",\"basePriceVnd\":620000,\"availableStock\":10}";
+        MvcResult prodRes = mockMvc.perform(post("/api/v1/admin/products")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createProdBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode prodData = objectMapper.readTree(prodRes.getResponse().getContentAsString()).at("/data");
+        String prodId = prodData.get("id").asText();
+        String soleSkuId = prodData.at("/skus/0/id").asText();
+
+        // Cannot delete last remaining active SKU
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/products/{id}/skus/{skuId}", prodId, soleSkuId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("SKU_CANNOT_DELETE_LAST"));
+
+        // Add second SKU variant (500g)
+        MvcResult skuAddRes = mockMvc.perform(post("/api/v1/admin/products/{id}/skus", prodId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"skuCode\":\"GTM-PAC-500\",\"weightGrams\":500,\"grindOption\":\"POUR_OVER_V60\",\"basePriceVnd\":1150000,\"availableStock\":8}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.skus.length()").value(2))
+                .andReturn();
+
+        String secondSkuId = objectMapper.readTree(skuAddRes.getResponse().getContentAsString()).at("/data/skus/1/id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/products/{id}/skus/{skuId}", prodId, secondSkuId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"availableStock\":15}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.skus[1].availableStock").value(15));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/products/{id}/skus/{skuId}", prodId, secondSkuId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.skus.length()").value(1));
+
+        // Discontinue product (soft-delete)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/products/{id}", prodId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.active").value(false));
+    }
+
+    @Test
+    @DisplayName("9. Admin Flash Sale campaign lifecycle CRUD & delete Flash Sale item succeed")
+    void adminFlashSaleCampaignLifecycle_succeed() throws Exception {
+        String campReq = "{\"title\":\"Winter Cupping Drop\",\"startTime\":\"2026-12-20T00:00:00Z\",\"endTime\":\"2026-12-22T00:00:00Z\",\"status\":\"UPCOMING\"}";
+        MvcResult campRes = mockMvc.perform(post("/api/v1/admin/flash-sales/campaigns")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(campReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("UPCOMING"))
+                .andReturn();
+
+        String campaignId = objectMapper.readTree(campRes.getResponse().getContentAsString()).at("/data/id").asText();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/flash-sales/campaigns/{id}", campaignId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ENDED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ENDED"));
+
+        MvcResult itemRes = mockMvc.perform(post("/api/v1/admin/flash-sales/{campaignId}/items", campaignId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productId\":\"prod-03\",\"salePriceVnd\":450000,\"totalAllocatedStock\":12,\"maxPerCustomer\":2}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String itemId = objectMapper.readTree(itemRes.getResponse().getContentAsString()).at("/data/id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/flash-sales/items/{id}", itemId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk());
     }
 }
