@@ -62,6 +62,11 @@ const TAB_LABELS: Record<AdminTab, { group: string; title: string; searchPlaceho
     title: 'Khách hàng thành viên',
     searchPlaceholder: 'Tìm tên hội viên, email, số điện thoại...',
   },
+  AUDIT_LOGS: {
+    group: 'Hệ thống',
+    title: 'Nhật ký thao tác quản trị',
+    searchPlaceholder: 'Tìm theo email admin, hành động, mã đối tượng...',
+  },
   SETTINGS: {
     group: 'Hệ thống',
     title: 'Cài đặt hệ thống',

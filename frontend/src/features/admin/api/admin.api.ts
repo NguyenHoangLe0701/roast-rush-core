@@ -36,6 +36,34 @@ export interface AdminOrdersQuery {
   size?: number;
   status?: 'ALL' | OrderStatus;
   keyword?: string;
+  sort?: 'CREATED_DESC' | 'CREATED_ASC' | 'TOTAL_DESC' | 'TOTAL_ASC';
+}
+
+export interface AdminCustomersQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  tier?: 'ALL' | 'MEMBER' | 'GOLD' | 'ROASTER_VIP';
+  status?: 'ALL' | 'ACTIVE' | 'LOCKED';
+  sort?: 'SPENT_DESC' | 'ORDERS_DESC' | 'JOINED_DESC';
+}
+
+export interface AdminProductsQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  active?: 'ALL' | 'ACTIVE' | 'INACTIVE';
+  lowStockOnly?: boolean;
+  sort?: 'UPDATED_DESC' | 'PRICE_ASC' | 'PRICE_DESC' | 'STOCK_ASC' | 'SCA_DESC';
+}
+
+export interface AdminPaymentsQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  provider?: 'ALL' | PaymentProvider;
+  status?: 'ALL' | 'SUCCESS' | 'PENDING' | 'FAILED' | 'REFUNDED';
+  sort?: 'PROCESSED_DESC' | 'AMOUNT_DESC' | 'CREATED_DESC';
 }
 
 export interface CreateFlashSaleItemPayload {
@@ -75,6 +103,7 @@ export interface UpdateBackendProductPayload {
   availableStock?: number;
   active?: boolean;
   shortDescription?: string;
+  thumbnailUrl?: string;
   tastingNotes?: string[];
 }
 
@@ -197,6 +226,27 @@ export interface CreateAdminCustomerPayload {
   tier?: 'MEMBER' | 'GOLD' | 'ROASTER_VIP';
 }
 
+export interface AdminAuditLogDto {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  beforeValue?: string | null;
+  afterValue?: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditLogsQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  targetType?: string;
+  action?: string;
+}
+
 /**
  * Helper kiểm tra nhanh trạng thái kết nối tới Backend API (Spring Boot Actuator / Health)
  */
@@ -230,7 +280,25 @@ export const adminApi = {
         page: query.page ?? 0,
         size: query.size ?? 10,
         status: query.status && query.status !== 'ALL' ? query.status : undefined,
-        q: query.keyword || undefined,
+        keyword: query.keyword?.trim() || undefined,
+        sort: query.sort ?? 'CREATED_DESC',
+      },
+    });
+    return data;
+  },
+
+  getAdminProductsPage: async (
+    query: AdminProductsQuery
+  ): Promise<ApiResponse<PageResponse<Product>>> => {
+    const { data } = await axiosClient.get<ApiResponse<PageResponse<Product>>>('/admin/products', {
+      params: {
+        page: query.page ?? 0,
+        size: query.size ?? 10,
+        keyword: query.keyword?.trim() || undefined,
+        active:
+          query.active === 'ACTIVE' ? true : query.active === 'INACTIVE' ? false : undefined,
+        lowStockOnly: query.lowStockOnly ? true : undefined,
+        sort: query.sort ?? 'UPDATED_DESC',
       },
     });
     return data;
@@ -292,9 +360,114 @@ export const adminApi = {
     return data;
   },
 
+  uploadProductImageApi: async (
+    file: File
+  ): Promise<ApiResponse<{ url: string; filename: string; sizeBytes: number; contentType: string }>> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { data } = await axiosClient.post('/admin/products/upload-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  discontinueProductApi: async (productId: string): Promise<ApiResponse<Product>> => {
+    const { data } = await axiosClient.delete<ApiResponse<Product>>(
+      `/admin/products/${productId}`
+    );
+    return data;
+  },
+
+  addProductSkuApi: async (
+    productId: string,
+    payload: {
+      skuCode: string;
+      weightGrams: number;
+      grindOption: string;
+      basePriceVnd: number;
+      availableStock: number;
+    }
+  ): Promise<ApiResponse<Product>> => {
+    const { data } = await axiosClient.post<ApiResponse<Product>>(
+      `/admin/products/${productId}/skus`,
+      payload
+    );
+    return data;
+  },
+
+  updateProductSkuApi: async (
+    productId: string,
+    skuId: string,
+    payload: {
+      weightGrams?: number;
+      grindOption?: string;
+      basePriceVnd?: number;
+      availableStock?: number;
+      active?: boolean;
+    }
+  ): Promise<ApiResponse<Product>> => {
+    const { data } = await axiosClient.put<ApiResponse<Product>>(
+      `/admin/products/${productId}/skus/${skuId}`,
+      payload
+    );
+    return data;
+  },
+
+  deleteProductSkuApi: async (productId: string, skuId: string): Promise<ApiResponse<Product>> => {
+    const { data } = await axiosClient.delete<ApiResponse<Product>>(
+      `/admin/products/${productId}/skus/${skuId}`
+    );
+    return data;
+  },
+
   // 4. Flash Sale & Redis Stock Reservation
   getActiveFlashSaleCampaignApi: async (): Promise<ApiResponse<FlashSaleCampaign>> => {
     const { data } = await axiosClient.get<ApiResponse<FlashSaleCampaign>>('/flash-sales/active');
+    return data;
+  },
+
+  getAdminFlashSaleCampaignsApi: async (): Promise<ApiResponse<FlashSaleCampaign[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<FlashSaleCampaign[]>>(
+      '/admin/flash-sales/campaigns'
+    );
+    return data;
+  },
+
+  createFlashSaleCampaignApi: async (payload: {
+    title: string;
+    bannerUrl?: string;
+    startTime: string;
+    endTime: string;
+    status?: string;
+  }): Promise<ApiResponse<FlashSaleCampaign>> => {
+    const { data } = await axiosClient.post<ApiResponse<FlashSaleCampaign>>(
+      '/admin/flash-sales/campaigns',
+      payload
+    );
+    return data;
+  },
+
+  updateFlashSaleCampaignApi: async (
+    campaignId: string,
+    payload: {
+      title?: string;
+      bannerUrl?: string;
+      startTime?: string;
+      endTime?: string;
+      status?: string;
+    }
+  ): Promise<ApiResponse<FlashSaleCampaign>> => {
+    const { data } = await axiosClient.put<ApiResponse<FlashSaleCampaign>>(
+      `/admin/flash-sales/campaigns/${campaignId}`,
+      payload
+    );
+    return data;
+  },
+
+  deleteFlashSaleItemApi: async (itemId: string): Promise<ApiResponse<void>> => {
+    const { data } = await axiosClient.delete<ApiResponse<void>>(
+      `/admin/flash-sales/items/${itemId}`
+    );
     return data;
   },
 
@@ -371,14 +544,75 @@ export const adminApi = {
   },
 
   // 5. Payment & Webhook Audit
-  getPaymentTransactionsApi: async (): Promise<ApiResponse<PageResponse<PaymentTransaction>>> => {
+  getPaymentTransactionsPage: async (
+    query: AdminPaymentsQuery = {}
+  ): Promise<ApiResponse<PageResponse<PaymentTransaction>>> => {
     const { data } = await axiosClient.get<ApiResponse<PageResponse<PaymentTransaction>>>(
-      '/admin/payments/transactions'
+      '/admin/payments/transactions',
+      {
+        params: {
+          page: query.page ?? 0,
+          size: query.size ?? 10,
+          keyword: query.keyword?.trim() || undefined,
+          provider: query.provider && query.provider !== 'ALL' ? query.provider : undefined,
+          status: query.status && query.status !== 'ALL' ? query.status : undefined,
+          sort: query.sort ?? 'PROCESSED_DESC',
+        },
+      }
+    );
+    return data;
+  },
+
+  refundPaymentApi: async (
+    transactionId: string,
+    reason?: string
+  ): Promise<ApiResponse<PaymentTransaction>> => {
+    const { data } = await axiosClient.post<ApiResponse<PaymentTransaction>>(
+      `/admin/payments/${transactionId}/refund`,
+      { reason: reason?.trim() || undefined }
+    );
+    return data;
+  },
+
+  getAdminAuditLogsPage: async (
+    query: AdminAuditLogsQuery = {}
+  ): Promise<ApiResponse<PageResponse<AdminAuditLogDto>>> => {
+    const { data } = await axiosClient.get<ApiResponse<PageResponse<AdminAuditLogDto>>>(
+      '/admin/audit-logs',
+      {
+        params: {
+          page: query.page ?? 0,
+          size: query.size ?? 10,
+          keyword: query.keyword?.trim() || undefined,
+          targetType:
+            query.targetType && query.targetType !== 'ALL' ? query.targetType : undefined,
+          action: query.action && query.action !== 'ALL' ? query.action : undefined,
+        },
+      }
     );
     return data;
   },
 
   // 6. Customer CRM Management (auth-service)
+  getCustomersPage: async (
+    query: AdminCustomersQuery = {}
+  ): Promise<ApiResponse<PageResponse<AdminCustomerDto>>> => {
+    const { data } = await axiosClient.get<ApiResponse<PageResponse<AdminCustomerDto>>>(
+      '/admin/customers',
+      {
+        params: {
+          page: query.page ?? 0,
+          size: query.size ?? 10,
+          keyword: query.keyword?.trim() || undefined,
+          tier: query.tier && query.tier !== 'ALL' ? query.tier : undefined,
+          status: query.status && query.status !== 'ALL' ? query.status : undefined,
+          sort: query.sort ?? 'SPENT_DESC',
+        },
+      }
+    );
+    return data;
+  },
+
   getCustomersApi: async (): Promise<ApiResponse<AdminCustomerDto[]>> => {
     const { data } = await axiosClient.get<ApiResponse<AdminCustomerDto[]>>('/admin/customers');
     return data;

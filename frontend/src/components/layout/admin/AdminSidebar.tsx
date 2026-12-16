@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Coffee,
   CreditCard,
+  FileClock,
   Flame,
   LayoutDashboard,
   LogOut,
@@ -24,6 +25,7 @@ export type AdminTab =
   | 'PAYMENTS'
   | 'VOUCHERS'
   | 'CUSTOMERS'
+  | 'AUDIT_LOGS'
   | 'SETTINGS';
 
 interface AdminSidebarProps {
@@ -109,6 +111,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           id: 'CUSTOMERS',
           label: 'Khách hàng',
           icon: <Users className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'AUDIT_LOGS',
+          label: 'Nhật ký thao tác',
+          icon: <FileClock className="w-4 h-4 shrink-0" />,
         },
         {
           id: 'SETTINGS',

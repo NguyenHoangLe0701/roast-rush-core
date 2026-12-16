@@ -21,12 +21,12 @@ export interface ApiResponse<T> {
 }
 
 export interface PageResponse<T> {
-  items: T[];
-  page: number;
-  size: number;
+  content: T[];
+  pageNumber: number;
+  pageSize: number;
   totalElements: number;
   totalPages: number;
-  hasNext: boolean;
+  last: boolean;
 }
 
 // ----------------------------------------------------------------------------

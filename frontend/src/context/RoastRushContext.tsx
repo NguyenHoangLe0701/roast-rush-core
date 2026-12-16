@@ -255,7 +255,10 @@ interface RoastRushContextValue {
   selectedProvider: PaymentProvider;
   setSelectedProvider: (provider: PaymentProvider) => void;
   toastMessage: ToastNotification | null;
+  showToast: (type: ToastNotification['type'], text: string) => void;
   dismissToast: () => void;
+  reloadStorefrontData: () => Promise<void>;
+  reloadAdminData: () => Promise<void>;
   // Core Actions
   rushFlashSaleItem: (item: FlashSaleItem) => void;
   addCatalogProductToCart: (product: Product, customQuantity?: number, customWeight?: number) => void;
@@ -291,6 +294,7 @@ const ADMIN_TAB_TO_PATH: Record<AdminTab, string> = {
   PAYMENTS: '/admin/payments',
   VOUCHERS: '/admin/vouchers',
   CUSTOMERS: '/admin/customers',
+  AUDIT_LOGS: '/admin/audit-logs',
   SETTINGS: '/admin/settings',
 };
 
@@ -301,6 +305,7 @@ const parseAdminSubRoute = (cleanPath: string): AdminTab => {
   if (cleanPath === '/admin/payments') return 'PAYMENTS';
   if (cleanPath === '/admin/vouchers') return 'VOUCHERS';
   if (cleanPath === '/admin/customers') return 'CUSTOMERS';
+  if (cleanPath === '/admin/audit-logs') return 'AUDIT_LOGS';
   if (cleanPath === '/admin/settings') return 'SETTINGS';
   return 'OVERVIEW';
 };
@@ -1838,7 +1843,10 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         selectedProvider,
         setSelectedProvider,
         toastMessage,
+        showToast,
         dismissToast,
+        reloadStorefrontData: loadPublicStorefrontData,
+        reloadAdminData: loadAdminDashboardData,
         rushFlashSaleItem,
         addCatalogProductToCart,
         manualReleaseReservation,
