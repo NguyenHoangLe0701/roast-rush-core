@@ -1,10 +1,12 @@
 package com.roastrush.order.interfaces.rest;
 
 import com.roastrush.common.dto.ApiResponse;
+import com.roastrush.common.dto.PageResponse;
 import com.roastrush.order.application.dto.*;
 import com.roastrush.order.application.service.AnalyticsService;
 import com.roastrush.order.application.service.OrderReservationService;
 import com.roastrush.order.domain.entity.StockReservationEntity;
+import com.roastrush.order.domain.model.OrderStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -92,27 +94,48 @@ public class OrderReservationController {
         ));
     }
 
-    @GetMapping("/admin/orders")
+    @GetMapping(value = "/admin/orders", params = "!page")
     public ResponseEntity<ApiResponse<List<OrderDto>>> listOrders() {
         return ResponseEntity.ok(ApiResponse.ok(orderReservationService.listOrders()));
+    }
+
+    @GetMapping(value = "/admin/orders", params = "page")
+    public ResponseEntity<ApiResponse<PageResponse<OrderDto>>> listOrdersPage(
+            @RequestParam int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(defaultValue = "CREATED_DESC") String sort
+    ) {
+        String effectiveKeyword = StringUtils.hasText(keyword) ? keyword : q;
+        return ResponseEntity.ok(ApiResponse.ok(
+                orderReservationService.listOrdersPage(page, size, effectiveKeyword, status, sort)
+        ));
     }
 
     @PatchMapping("/admin/orders/{orderCode}/status")
     public ResponseEntity<ApiResponse<OrderDto>> updateOrderStatus(
             @PathVariable String orderCode,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @Valid @RequestBody UpdateOrderStatusRequest request
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã cập nhật trạng thái đơn hàng.",
-                orderReservationService.updateOrderStatus(orderCode, request.getStatus())
+                orderReservationService.updateOrderStatus(orderCode, request.getStatus(), actorId, actorEmail)
         ));
     }
 
     @PostMapping("/admin/orders/bulk-status")
     public ResponseEntity<ApiResponse<Integer>> bulkUpdateOrderStatus(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
             @Valid @RequestBody BulkUpdateOrderStatusRequest request
     ) {
-        int updated = orderReservationService.bulkUpdateStatus(request.getOrderCodes(), request.getStatus());
+        int updated = orderReservationService.bulkUpdateStatus(
+                request.getOrderCodes(), request.getStatus(), actorId, actorEmail
+        );
         return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật hàng loạt đơn hàng.", updated));
     }
 
@@ -129,16 +152,23 @@ public class OrderReservationController {
     }
 
     @PostMapping("/admin/reservations/{id}/release")
-    public ResponseEntity<ApiResponse<StockReservationEntity>> forceReleaseReservation(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<StockReservationEntity>> forceReleaseReservation(
+            @PathVariable String id,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã thu hồi phiên giữ chỗ.",
-                orderReservationService.forceReleaseReservation(id, null, "ADMIN")
+                orderReservationService.forceReleaseReservationByAdmin(id, actorId, actorEmail)
         ));
     }
 
     @PostMapping("/admin/reservations/sweep-expired")
-    public ResponseEntity<ApiResponse<Map<String, Integer>>> sweepExpiredReservations() {
-        int expiredCount = orderReservationService.expireOverdueReservations();
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> sweepExpiredReservations(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
+        int expiredCount = orderReservationService.sweepExpiredReservationsByAdmin(actorId, actorEmail);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("expiredCount", expiredCount)));
     }
 
@@ -153,5 +183,13 @@ public class OrderReservationController {
     @PostMapping("/internal/orders/{orderCode}/mark-paid")
     public ResponseEntity<ApiResponse<OrderDto>> markOrderPaid(@PathVariable String orderCode) {
         return ResponseEntity.ok(ApiResponse.ok("Đã xác nhận thanh toán đơn hàng.", orderReservationService.markOrderPaid(orderCode)));
+    }
+
+    @PostMapping("/internal/orders/{orderCode}/mark-refunded")
+    public ResponseEntity<ApiResponse<OrderDto>> markOrderRefunded(@PathVariable String orderCode) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã hoàn tiền và hoàn tồn kho đơn hàng.",
+                orderReservationService.markOrderRefunded(orderCode)
+        ));
     }
 }

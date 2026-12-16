@@ -1,5 +1,6 @@
 package com.roastrush.order.application.service;
 
+import com.roastrush.common.dto.PageResponse;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.order.application.dto.CreateReservationOrderRequest;
 import com.roastrush.order.application.dto.OrderDto;
@@ -15,8 +16,14 @@ import com.roastrush.order.domain.repository.OrderItemRepository;
 import com.roastrush.order.domain.repository.OrderRepository;
 import com.roastrush.order.domain.repository.StockReservationRepository;
 import com.roastrush.order.infrastructure.client.ProductServiceClient;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,8 +33,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -41,6 +50,7 @@ public class OrderReservationService {
     private final OrderItemRepository orderItemRepository;
     private final StockReservationRepository reservationRepository;
     private final ProductServiceClient productServiceClient;
+    private final AdminAuditLogService adminAuditLogService;
 
     @Transactional
     public ReserveOrderResponse createOrderWithReservation(CreateReservationOrderRequest request) {
@@ -280,6 +290,79 @@ public class OrderReservationService {
         return OrderDto.from(saved, orderItemRepository.findByOrderId(saved.getId()));
     }
 
+    @Transactional
+    public OrderDto markOrderRefunded(String orderCode) {
+        OrderEntity order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new AppException(OrderErrorCode.ORDER_NOT_FOUND));
+
+        if (order.getStatus() != OrderStatus.REFUNDED) {
+            order.setStatus(OrderStatus.REFUNDED);
+            order = orderRepository.save(order);
+
+            List<OrderItemEntity> items = orderItemRepository.findByOrderId(order.getId());
+            for (OrderItemEntity item : items) {
+                if (StringUtils.hasText(item.getFlashSaleItemId())) {
+                    productServiceClient.releaseFlashSaleStock(
+                            item.getFlashSaleItemId(),
+                            order.getUserId(),
+                            item.getQuantity()
+                    );
+                } else {
+                    productServiceClient.releaseCatalogStock(
+                            item.getSkuId(),
+                            item.getSkuCode(),
+                            item.getQuantity()
+                    );
+                }
+            }
+
+            reservationRepository.findByOrderCode(orderCode).ifPresent(res -> {
+                if (res.getStatus() == ReservationStatus.HOLDING) {
+                    res.setStatus(ReservationStatus.RELEASED);
+                    reservationRepository.save(res);
+                }
+            });
+        }
+
+        return OrderDto.from(order, orderItemRepository.findByOrderId(order.getId()));
+    }
+
+    @Transactional
+    public int sweepExpiredReservationsByAdmin(String actorId, String actorEmail) {
+        int expiredCount = expireOverdueReservations();
+        adminAuditLogService.record(
+                actorId,
+                actorEmail,
+                "RESERVATION_SWEEP_EXPIRED",
+                "RESERVATION",
+                "BATCH",
+                "Quét và thu hồi " + expiredCount + " phiên giữ chỗ quá hạn 15 phút",
+                null,
+                "expiredCount=" + expiredCount
+        );
+        return expiredCount;
+    }
+
+    @Transactional
+    public StockReservationEntity forceReleaseReservationByAdmin(
+            String reservationId,
+            String actorId,
+            String actorEmail
+    ) {
+        StockReservationEntity released = forceReleaseReservation(reservationId, actorId, "ADMIN");
+        adminAuditLogService.record(
+                actorId,
+                actorEmail,
+                "RESERVATION_RELEASED",
+                "RESERVATION",
+                reservationId,
+                "Thu hồi giữ chỗ Flash Sale cho đơn " + released.getOrderCode(),
+                "status=HOLDING",
+                "status=RELEASED"
+        );
+        return released;
+    }
+
     @Transactional(readOnly = true)
     public List<StockReservationEntity> listActiveReservations() {
         return reservationRepository.findByStatus(ReservationStatus.HOLDING);
@@ -290,6 +373,62 @@ public class OrderReservationService {
         return orderRepository.findAllByOrderByCreatedAtDesc().stream()
                 .map(o -> OrderDto.from(o, orderItemRepository.findByOrderId(o.getId())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderDto> listOrdersPage(
+            int page,
+            int size,
+            String keyword,
+            OrderStatus status,
+            String sortBy
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Sort sort = switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "CREATED_DESC") {
+            case "CREATED_ASC" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "TOTAL_DESC" -> Sort.by(Sort.Direction.DESC, "totalPayableVnd");
+            case "TOTAL_ASC" -> Sort.by(Sort.Direction.ASC, "totalPayableVnd");
+            default -> Sort.by(Sort.Direction.DESC, "createdAt");
+        };
+        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+
+        Specification<OrderEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (StringUtils.hasText(keyword)) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("orderCode")), pattern),
+                        cb.like(cb.lower(root.get("recipientName")), pattern),
+                        cb.like(cb.lower(root.get("recipientPhone")), pattern),
+                        cb.like(cb.lower(root.get("streetAddress")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<OrderEntity> result = orderRepository.findAll(spec, pageable);
+        List<String> orderIds = result.getContent().stream().map(OrderEntity::getId).toList();
+        Map<String, List<OrderItemEntity>> itemsByOrder = orderIds.isEmpty()
+                ? Map.of()
+                : orderItemRepository.findByOrderIdIn(orderIds).stream()
+                        .collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
+
+        List<OrderDto> content = result.getContent().stream()
+                .map(o -> OrderDto.from(o, itemsByOrder.getOrDefault(o.getId(), List.of())))
+                .toList();
+
+        return PageResponse.of(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isLast()
+        );
     }
 
     @Transactional(readOnly = true)
@@ -333,18 +472,56 @@ public class OrderReservationService {
 
     @Transactional
     public OrderDto updateOrderStatus(String orderCode, OrderStatus status) {
+        return updateOrderStatus(orderCode, status, null, null);
+    }
+
+    @Transactional
+    public OrderDto updateOrderStatus(String orderCode, OrderStatus status, String actorId, String actorEmail) {
         OrderEntity order = orderRepository.findByOrderCode(orderCode)
                 .orElseThrow(() -> new AppException(OrderErrorCode.ORDER_NOT_FOUND));
+        OrderStatus previous = order.getStatus();
         order.setStatus(status);
         OrderEntity saved = orderRepository.save(order);
+        adminAuditLogService.record(
+                actorId,
+                actorEmail,
+                "ORDER_STATUS_UPDATED",
+                "ORDER",
+                orderCode,
+                "Cập nhật trạng thái đơn " + orderCode + " từ " + previous + " sang " + status,
+                "status=" + previous,
+                "status=" + status
+        );
         return OrderDto.from(saved, orderItemRepository.findByOrderId(saved.getId()));
     }
 
     @Transactional
     public int bulkUpdateStatus(List<String> orderCodes, OrderStatus status) {
+        return bulkUpdateStatus(orderCodes, status, null, null);
+    }
+
+    @Transactional
+    public int bulkUpdateStatus(
+            List<String> orderCodes,
+            OrderStatus status,
+            String actorId,
+            String actorEmail
+    ) {
         List<OrderEntity> orders = orderRepository.findByOrderCodeIn(orderCodes);
         orders.forEach(o -> o.setStatus(status));
         orderRepository.saveAll(orders);
+        if (!orders.isEmpty()) {
+            adminAuditLogService.record(
+                    actorId,
+                    actorEmail,
+                    "ORDER_BULK_STATUS_UPDATED",
+                    "ORDER",
+                    String.join(",", orderCodes),
+                    "Cập nhật hàng loạt " + orders.size() + " đơn hàng sang trạng thái " + status,
+                    null,
+                    "status=" + status + ",count=" + orders.size()
+            );
+        }
         return orders.size();
     }
 

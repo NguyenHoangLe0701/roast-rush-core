@@ -279,5 +279,67 @@ class OrderReservationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalRevenueVnd").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2200000)));
     }
+
+    @Test
+    @DisplayName("6. Admin orders pagination, internal mark-refunded & audit log recording succeed")
+    void adminOrdersPaginationMarkRefundedAndAuditLogs_succeed() throws Exception {
+        CreateReservationOrderRequest req = CreateReservationOrderRequest.builder()
+                .userId("cus-audit-01")
+                .skuId("VNM-CAUDAT-250G-WB")
+                .quantity(1)
+                .recipientName("Phạm Kiểm Thử")
+                .recipientPhone("0901234567")
+                .streetAddress("12 Nguyễn Huệ, Q.1")
+                .totalPayableVnd(340000L)
+                .build();
+
+        MvcResult created = mockMvc.perform(post("/api/v1/orders/reserve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String orderCode = objectMapper.readTree(created.getResponse().getContentAsString())
+                .at("/data/orderCode").asText();
+
+        // Admin status change generates audit log
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/admin/orders/{orderCode}/status", orderCode)
+                        .header("X-User-Id", "adm-01")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PAID\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAID"));
+
+        // Paginated admin orders query
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/orders")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .param("status", "PAID"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(1))
+                .andExpect(jsonPath("$.data.totalElements", org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        // Paginated audit logs contains ORDER_STATUS_UPDATED
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/audit-logs")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .param("targetType", "ORDER")
+                        .param("keyword", orderCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements", org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.content[0].action").value("ORDER_STATUS_UPDATED"));
+
+        // Internal mark-refunded updates order to REFUNDED
+        mockMvc.perform(post("/api/v1/internal/orders/{orderCode}/mark-refunded", orderCode)
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REFUNDED"));
+    }
 }
 
