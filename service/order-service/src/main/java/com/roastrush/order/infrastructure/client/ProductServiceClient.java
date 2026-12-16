@@ -234,6 +234,23 @@ public class ProductServiceClient {
         }
     }
 
+    public void consumeVoucher(String voucherCode) {
+        if (!enabled || !StringUtils.hasText(voucherCode)) {
+            return;
+        }
+        try {
+            productClient.post()
+                    .uri("/api/v1/internal/vouchers/{code}/consume", voucherCode.trim().toUpperCase())
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            throw new AppException(OrderErrorCode.ORDER_PRICING_FAILED, extractRemoteMessage(ex));
+        } catch (Exception ex) {
+            log.warn("Could not consume voucher {} in product-service: {}", voucherCode, ex.getMessage());
+        }
+    }
+
     private String extractRemoteMessage(RestClientResponseException ex) {
         String body = ex.getResponseBodyAsString();
         if (StringUtils.hasText(body) && body.contains("\"message\"")) {

@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -80,6 +81,9 @@ public class OrderReservationService {
         );
 
         PricingTotals totals = computePricingTotals(lineItems, request.getVoucherCode(), request.getDiscountAmountVnd());
+        if (StringUtils.hasText(request.getVoucherCode()) && totals.discount() > 0) {
+            productServiceClient.consumeVoucher(request.getVoucherCode());
+        }
 
         OrderEntity order = OrderEntity.builder()
                 .id(orderId)
@@ -430,30 +434,8 @@ public class OrderReservationService {
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
-        Sort sort = switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "CREATED_DESC") {
-            case "CREATED_ASC" -> Sort.by(Sort.Direction.ASC, "createdAt");
-            case "TOTAL_DESC" -> Sort.by(Sort.Direction.DESC, "totalPayableVnd");
-            case "TOTAL_ASC" -> Sort.by(Sort.Direction.ASC, "totalPayableVnd");
-            default -> Sort.by(Sort.Direction.DESC, "createdAt");
-        };
-        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
-
-        Specification<OrderEntity> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (status != null) {
-                predicates.add(cb.equal(root.get("status"), status));
-            }
-            if (StringUtils.hasText(keyword)) {
-                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("orderCode")), pattern),
-                        cb.like(cb.lower(root.get("recipientName")), pattern),
-                        cb.like(cb.lower(root.get("recipientPhone")), pattern),
-                        cb.like(cb.lower(root.get("streetAddress")), pattern)
-                ));
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
+        Pageable pageable = PageRequest.of(safePage, safeSize, buildOrderSort(sortBy));
+        Specification<OrderEntity> spec = buildOrderSpecification(keyword, status);
 
         Page<OrderEntity> result = orderRepository.findAll(spec, pageable);
         List<String> orderIds = result.getContent().stream().map(OrderEntity::getId).toList();
@@ -474,6 +456,67 @@ public class OrderReservationService {
                 result.getTotalPages(),
                 result.isLast()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportOrdersCsv(String keyword, OrderStatus status, String sortBy) {
+        List<OrderEntity> orders = orderRepository.findAll(
+                buildOrderSpecification(keyword, status),
+                buildOrderSort(sortBy)
+        );
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("Ma_Don,Khach_Hang,So_Dien_Thoai,Dia_Chi,Phuong_Thuc,Tam_Tinh_VND,Phi_Ship_VND,Giam_Gia_VND,Tong_Tien_VND,Trang_Thai,Ngay_Tao\n");
+        for (OrderEntity o : orders) {
+            sb.append(csvCell(o.getOrderCode())).append(',')
+                    .append(csvCell(o.getRecipientName())).append(',')
+                    .append(csvCell(o.getRecipientPhone())).append(',')
+                    .append(csvCell(o.getStreetAddress())).append(',')
+                    .append(csvCell(o.getPaymentMethod())).append(',')
+                    .append(o.getSubtotalAmountVnd()).append(',')
+                    .append(o.getShippingFeeVnd()).append(',')
+                    .append(o.getDiscountAmountVnd()).append(',')
+                    .append(o.getTotalPayableVnd()).append(',')
+                    .append(csvCell(o.getStatus() != null ? o.getStatus().name() : "")).append(',')
+                    .append(csvCell(o.getCreatedAt() != null ? o.getCreatedAt().toString() : ""))
+                    .append('\n');
+        }
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private Sort buildOrderSort(String sortBy) {
+        return switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "CREATED_DESC") {
+            case "CREATED_ASC" -> Sort.by(Sort.Direction.ASC, "createdAt");
+            case "TOTAL_DESC" -> Sort.by(Sort.Direction.DESC, "totalPayableVnd");
+            case "TOTAL_ASC" -> Sort.by(Sort.Direction.ASC, "totalPayableVnd");
+            default -> Sort.by(Sort.Direction.DESC, "createdAt");
+        };
+    }
+
+    private Specification<OrderEntity> buildOrderSpecification(String keyword, OrderStatus status) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (StringUtils.hasText(keyword)) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("orderCode")), pattern),
+                        cb.like(cb.lower(root.get("recipientName")), pattern),
+                        cb.like(cb.lower(root.get("recipientPhone")), pattern),
+                        cb.like(cb.lower(root.get("streetAddress")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private String csvCell(String raw) {
+        if (raw == null) {
+            return "\"\"";
+        }
+        String escaped = raw.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
     }
 
     @Transactional(readOnly = true)

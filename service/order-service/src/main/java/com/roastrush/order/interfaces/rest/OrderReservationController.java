@@ -9,6 +9,8 @@ import com.roastrush.order.domain.entity.StockReservationEntity;
 import com.roastrush.order.domain.model.OrderStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -120,6 +122,19 @@ public class OrderReservationController {
         return ResponseEntity.ok(ApiResponse.ok(
                 orderReservationService.listOrdersPage(page, size, effectiveKeyword, status, sort)
         ));
+    }
+
+    @GetMapping("/admin/orders/export")
+    public ResponseEntity<byte[]> exportOrdersCsv(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(defaultValue = "CREATED_DESC") String sort
+    ) {
+        byte[] csvBytes = orderReservationService.exportOrdersCsv(keyword, status, sort);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"roastrush-orders.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csvBytes);
     }
 
     @PatchMapping("/admin/orders/{orderCode}/status")
