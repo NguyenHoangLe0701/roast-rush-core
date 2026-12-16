@@ -23,6 +23,7 @@ services:
       - --transaction-isolation=READ-COMMITTED
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./infra/mysql/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -184,6 +185,13 @@ services:
       CACHE_REDIS_ENABLED: ${CACHE_REDIS_ENABLED:-true}
       SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-true}
       PRODUCT_UPLOAD_DIR: /app/uploads/products
+      PRODUCT_STORAGE_MODE: ${PRODUCT_STORAGE_MODE:-local}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_BUCKET: ${S3_BUCKET:-roastrush-products}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9000/roastrush-products}
       INTERSERVICE_ENABLED: "true"
       ORDER_SERVICE_URL: http://order-service:8083
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
@@ -306,11 +314,28 @@ services:
     networks:
       - roastrush-net
 
+  minio:
+    image: minio/minio:latest
+    container_name: roastrush-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - roastrush-net
+
 volumes:
   mysql_data:
   redis_data:
   kafka_data:
   product_uploads_data:
+  minio_data:
 
 networks:
   roastrush-net:

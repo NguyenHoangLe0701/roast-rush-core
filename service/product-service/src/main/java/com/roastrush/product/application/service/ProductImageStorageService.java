@@ -2,6 +2,7 @@ package com.roastrush.product.application.service;
 
 import com.roastrush.common.exception.AppException;
 import com.roastrush.product.domain.model.ProductErrorCode;
+import com.roastrush.product.infrastructure.storage.S3ObjectStorageClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -11,12 +12,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -36,11 +35,17 @@ public class ProductImageStorageService {
     );
 
     private final Path rootDir;
+    private final S3ObjectStorageClient s3Client;
+    private final String storageMode;
 
     public ProductImageStorageService(
-            @Value("${app.uploads.dir:./uploads/products}") String uploadDir
+            @Value("${app.uploads.dir:./uploads/products}") String uploadDir,
+            @Value("${app.uploads.storage-mode:local}") String storageMode,
+            S3ObjectStorageClient s3Client
     ) {
         this.rootDir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        this.storageMode = storageMode;
+        this.s3Client = s3Client;
     }
 
     public record StoredImageResult(String url, String filename, long sizeBytes, String contentType) {}
@@ -68,22 +73,34 @@ public class ProductImageStorageService {
         }
 
         try {
-            Files.createDirectories(rootDir);
+            byte[] bytes = file.getBytes();
+            if (!matchesMagicBytes(bytes, contentType)) {
+                throw new AppException(ProductErrorCode.PRODUCT_INVALID_IMAGE,
+                        "Nội dung tệp ảnh không khớp định dạng ảnh hợp lệ.");
+            }
+
             String filename = UUID.randomUUID() + "." + ext;
+            if ("s3".equalsIgnoreCase(storageMode)) {
+                String remoteUrl = s3Client.putObject("products/" + filename, bytes, contentType);
+                return new StoredImageResult(remoteUrl, filename, bytes.length, contentType);
+            }
+
+            Files.createDirectories(rootDir);
             Path target = rootDir.resolve(filename).normalize();
             if (!target.startsWith(rootDir)) {
                 throw new AppException(ProductErrorCode.PRODUCT_INVALID_IMAGE);
             }
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.write(target, bytes);
             return new StoredImageResult(
                     "/api/v1/products/images/" + filename,
                     filename,
-                    file.getSize(),
+                    bytes.length,
                     contentType
             );
-        } catch (IOException ex) {
+        } catch (IOException | InterruptedException ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new AppException(ProductErrorCode.PRODUCT_INVALID_IMAGE,
                     "Không thể lưu tệp ảnh sản phẩm: " + ex.getMessage());
         }
@@ -99,19 +116,32 @@ public class ProductImageStorageService {
                 throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND, "Không tìm thấy tệp ảnh sản phẩm.");
             }
             Resource resource = new UrlResource(filePath.toUri());
-            MediaType mediaType = resolveMediaType(filename);
+            String lower = filename.toLowerCase(Locale.ROOT);
+            MediaType mediaType = MediaType.IMAGE_JPEG;
+            if (lower.endsWith(".png")) mediaType = MediaType.IMAGE_PNG;
+            else if (lower.endsWith(".gif")) mediaType = MediaType.IMAGE_GIF;
+            else if (lower.endsWith(".webp")) mediaType = MediaType.parseMediaType("image/webp");
             return new LoadedImageResult(resource, mediaType);
         } catch (MalformedURLException ex) {
-            throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND, "Đường dẫn ảnh không hợp lệ.");
+            throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND);
         }
     }
 
-    private MediaType resolveMediaType(String filename) {
-        String lower = filename.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".png")) return MediaType.IMAGE_PNG;
-        if (lower.endsWith(".gif")) return MediaType.IMAGE_GIF;
-        if (lower.endsWith(".webp")) return MediaType.parseMediaType("image/webp");
-        return MediaType.IMAGE_JPEG;
+    private boolean matchesMagicBytes(byte[] bytes, String contentType) {
+        if (bytes == null) {
+            return false;
+        }
+        return switch (contentType) {
+            case "image/jpeg" -> bytes.length >= 3
+                    && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
+            case "image/png" -> bytes.length >= 8
+                    && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+            case "image/gif" -> bytes.length >= 4
+                    && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
+            case "image/webp" -> bytes.length >= 12
+                    && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+            default -> false;
+        };
     }
 }
-

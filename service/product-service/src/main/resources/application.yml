@@ -32,6 +32,14 @@ app:
     redis-enabled: ${CACHE_REDIS_ENABLED:false}
   uploads:
     dir: ${PRODUCT_UPLOAD_DIR:./uploads/products}
+    storage-mode: ${PRODUCT_STORAGE_MODE:local}
+    s3:
+      endpoint: ${S3_ENDPOINT:http://localhost:9000}
+      bucket: ${S3_BUCKET:roastrush-products}
+      region: ${S3_REGION:us-east-1}
+      access-key: ${S3_ACCESS_KEY:minioadmin}
+      secret-key: ${S3_SECRET_KEY:minioadmin}
+      public-base-url: ${S3_PUBLIC_BASE_URL:http://localhost:9000/roastrush-products}
   interservice:
     enabled: ${INTERSERVICE_ENABLED:false}
   services:
