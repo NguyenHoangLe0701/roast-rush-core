@@ -41,8 +41,8 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[x]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
 | **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[x]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
 | **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, quản lý Active Sessions & Security Headers | `[x]` | `security(hardening): tách database độc lập, active sessions và siết bảo mật production` |
-| **11** | **11.1** | Distributed Tracing (OpenTelemetry) & Log JSON tập trung (Loki / Tempo) | `[ ]` | `feat(observability): tích hợp opentelemetry tracing và chuẩn hóa log json tập trung` |
-| **11** | **11.2** | Metrics Prometheus, Dashboard Grafana & Cảnh báo Outbox/5xx | `[ ]` | `feat(monitoring): thiết lập dashboard grafana, prometheus metrics và cảnh báo sự cố` |
+| **11** | **11.1** | Distributed Tracing (Micrometer Brave) & Log JSON tập trung (`LogstashEncoder`) | `[x]` | `feat(observability): tích hợp micrometer tracing, lan truyền x-trace-id và log json logback` |
+| **11** | **11.2** | Metrics Prometheus, Dashboard Grafana & Alerting sự cố | `[x]` | `feat(monitoring): cấu hình prometheus metrics, cảnh báo sự cố và dashboard grafana` |
 | **12** | **12.1** | Testcontainers (MySQL/Redis thật), k6 Load Test Flash Sale & Playwright E2E | `[ ]` | `test(e2e-load): chạy kiểm thử tích hợp testcontainers, tải cao k6 và playwright e2e` |
 | **12** | **12.2** | Reverse Proxy HTTPS, Graceful Shutdown, vá lỗ hổng Trivy & Backup/DR | `[ ]` | `chore(deploy): cấu hình https zero-downtime, vá lỗ hổng docker và backup dữ liệu` |
 
@@ -462,13 +462,13 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 11 — Quan Sát Hệ Thống (Observability: Tracing, Metrics, Logging & Cảnh báo)
 
-### - [ ] Task 11.1: Distributed Tracing (OpenTelemetry) & Log JSON Tập Trung
-- [ ] Tích hợp Micrometer Tracing + OpenTelemetry truyền `traceId` / `spanId` xuyên suốt từ `api-gateway` qua các microservice và điền vào `ApiResponse.traceId`.
-- [ ] Chuẩn hóa định dạng JSON logging và gom log tập trung bằng Grafana Loki + Tempo/Jaeger.
+### - [x] Task 11.1: Distributed Tracing (Micrometer Brave) & Log JSON Tập Trung
+- [x] Tích hợp Micrometer Tracing (`micrometer-tracing-bridge-brave`) và truyền `X-Trace-Id` / `X-Correlation-Id` xuyên suốt từ `TraceCorrelationGatewayFilter` (`api-gateway`) qua `MdcCorrelationFilter` tại các microservice.
+- [x] Chuẩn hóa định dạng JSON logging (`logstash-logback-encoder` qua `logback-spring.xml` cho profile `mysql`/`prod`) kèm `serviceName`, `traceId`, `spanId`, `idempotencyKey`.
 
-### - [ ] Task 11.2: Metrics Prometheus, Dashboard Grafana & Alerting
-- [ ] Mở endpoint `/actuator/prometheus` cho cả 5 service; xây dựng Dashboard Grafana theo dõi RPS, độ trễ p95/p99, lỗi 5xx, HikariCP pool, Redis Flash Sale và backlog `settlement_outbox`.
-- [ ] Cấu hình Alerting qua Telegram/Slack/Email khi tỷ lệ lỗi 5xx tăng cao hoặc xuất hiện bản ghi Outbox/DLQ thất bại.
+### - [x] Task 11.2: Metrics Prometheus, Dashboard Grafana & Alerting
+- [x] Mở endpoint `/actuator/prometheus` cho cả 5 service; cấu hình `prometheus.yml` và Dashboard Grafana (`roastrush-overview.json`) theo dõi RPS, độ trễ p95, lỗi 5xx, JVM Heap và HikariCP pool.
+- [x] Cấu hình Alerting rules (`infra/observability/alerts.yml`) cho service down, tỷ lệ lỗi 5xx > 2%, p95 > 800ms và nghẽn HikariCP, chạy qua profile `observability` trong `docker-compose.yml`.
 
 ---
 
