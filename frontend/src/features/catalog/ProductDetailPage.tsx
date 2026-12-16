@@ -1,21 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Award,
   CheckCircle2,
   Coffee,
   Minus,
-  Mountain,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Truck,
 } from 'lucide-react';
-import { useRoastRush } from '../../context/RoastRushContext';
+import { CustomerReview, useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
 import { GrindOption } from '../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
 import { GRIND_DROPDOWN_OPTIONS } from './CatalogSection';
+import { storefrontApi } from '../storefront/api/storefront.api';
 
 const RATING_DROPDOWN_OPTIONS: DropdownOption<number>[] = [
   { value: 5, label: '★★★★★ (5/5 - Xuất sắc)' },
@@ -25,6 +25,7 @@ const RATING_DROPDOWN_OPTIONS: DropdownOption<number>[] = [
 
 export const ProductDetailPage: React.FC = () => {
   const {
+    currentUser,
     selectedProduct,
     setActivePage,
     selectedGrind,
@@ -32,16 +33,52 @@ export const ProductDetailPage: React.FC = () => {
     addCatalogProductToCart,
     products,
     openProductDetail,
-    reviews,
     addProductReview,
   } = useRoastRush();
 
   const [quantity, setQuantity] = useState(1);
-  const [selectedWeight, setSelectedWeight] = useState<number>(250);
+  const [selectedSkuId, setSelectedSkuId] = useState<string>(selectedProduct?.skus[0]?.id || '');
   const [brewCups, setBrewCups] = useState<number>(2);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewBrewMethod, setReviewBrewMethod] = useState<string>('Pour Over V60');
   const [reviewComment, setReviewComment] = useState<string>('');
+  const [productReviews, setProductReviews] = useState<CustomerReview[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+    setSelectedSkuId(selectedProduct.skus[0]?.id || '');
+    setQuantity(1);
+    let cancelled = false;
+    setIsLoadingReviews(true);
+    storefrontApi
+      .getProductReviewsApi(selectedProduct.id)
+      .then((res) => {
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setProductReviews(
+            res.data.map((r) => ({
+              id: r.id,
+              productId: r.productId,
+              authorName: r.authorName,
+              rating: r.rating,
+              brewMethod: r.brewMethod,
+              comment: r.comment,
+              createdAt: r.createdAt,
+            }))
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProductReviews([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingReviews(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProduct?.id]);
 
   if (!selectedProduct) {
     return (
@@ -57,17 +94,22 @@ export const ProductDetailPage: React.FC = () => {
     );
   }
 
-  const sku = selectedProduct.skus[0];
+  const sku =
+    selectedProduct.skus.find((s) => s.id === selectedSkuId) || selectedProduct.skus[0];
   const meta = selectedProduct.coffeeMetadata;
   const currentGrind = selectedGrind[selectedProduct.id] || GrindOption.WHOLE_BEAN;
-
-  const weightMultiplier = selectedWeight === 500 ? 1.9 : selectedWeight === 1000 ? 3.6 : 1;
-  const calculatedUnitPrice = Math.round(sku.basePriceVnd * weightMultiplier);
+  const isOutOfStock = !sku || sku.availableStock <= 0 || selectedProduct.active === false;
+  const calculatedUnitPrice = sku.basePriceVnd;
 
   const relatedProducts = products.filter((p) => p.id !== selectedProduct.id).slice(0, 3);
+  const averageRating =
+    productReviews.length > 0
+      ? (productReviews.reduce((s, r) => s + r.rating, 0) / productReviews.length).toFixed(1)
+      : '5.0';
 
   const handleBuyNow = () => {
-    addCatalogProductToCart(selectedProduct, quantity, selectedWeight);
+    if (isOutOfStock) return;
+    addCatalogProductToCart(selectedProduct, quantity, sku.weightGrams, sku);
     setActivePage('CHECKOUT');
   };
 
@@ -139,8 +181,13 @@ export const ProductDetailPage: React.FC = () => {
               <span className="text-3xl font-black text-amber-800">
                 {formatVnd(calculatedUnitPrice)}
               </span>
-              <span className="text-xs text-stone-500 font-medium">
-                / Túi {selectedWeight}g (Còn {sku.availableStock} túi trong kho)
+              <span
+                className={`text-xs font-medium ${
+                  isOutOfStock ? 'text-rose-600 font-bold' : 'text-stone-500'
+                }`}
+              >
+                / Túi {sku.weightGrams}g (
+                {isOutOfStock ? 'Hết hàng' : `Còn ${sku.availableStock} túi trong kho`})
               </span>
             </div>
 
@@ -163,31 +210,50 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Weight Selection */}
+            {/* Multi-SKU Variant Selection from DB */}
             <div className="space-y-2 pt-2">
               <label className="text-xs font-bold uppercase tracking-wider text-stone-700 block">
-                1. Chọn quy cách đóng gói
+                1. Chọn biến thể đóng gói (SKU thực tế)
               </label>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { weight: 250, label: 'Túi 250g', desc: 'Tiêu chuẩn' },
-                  { weight: 500, label: 'Túi 500g', desc: 'Tiết kiệm 5%' },
-                  { weight: 1000, label: 'Túi 1kg (Roastery)', desc: 'Tiết kiệm 10%' },
-                ].map((opt) => (
-                  <button
-                    key={opt.weight}
-                    type="button"
-                    onClick={() => setSelectedWeight(opt.weight)}
-                    className={`p-3 rounded-xl border text-left transition ${
-                      selectedWeight === opt.weight
-                        ? 'border-amber-800 bg-amber-50/50 text-stone-900'
-                        : 'border-stone-200 hover:border-stone-300 text-stone-600'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{opt.label}</div>
-                    <div className="text-[11px] text-amber-800 font-medium">{opt.desc}</div>
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {selectedProduct.skus.map((variant) => {
+                  const isSelected = variant.id === sku.id;
+                  const out = variant.availableStock <= 0;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSkuId(variant.id);
+                        setQuantity(1);
+                      }}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        isSelected
+                          ? 'border-amber-800 bg-amber-50/50 text-stone-900 shadow-sm'
+                          : 'border-stone-200 hover:border-stone-300 text-stone-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold">
+                          Túi {variant.weightGrams >= 1000 ? '1kg' : `${variant.weightGrams}g`}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            out ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {out ? 'Hết hàng' : `Còn ${variant.availableStock}`}
+                        </span>
+                      </div>
+                      <div className="text-xs font-extrabold text-amber-800 mt-1">
+                        {formatVnd(variant.basePriceVnd)}
+                      </div>
+                      <div className="text-[10px] font-mono text-stone-400 truncate mt-0.5">
+                        {variant.skuCode}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -229,17 +295,23 @@ export const ProductDetailPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => addCatalogProductToCart(selectedProduct, quantity, selectedWeight)}
-                className="flex-1 py-3.5 px-6 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm"
+                disabled={isOutOfStock}
+                onClick={() => addCatalogProductToCart(selectedProduct, quantity, sku.weightGrams, sku)}
+                className="flex-1 py-3.5 px-6 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Thêm vào giỏ ({formatVnd(calculatedUnitPrice * quantity)})</span>
+                <span>
+                  {isOutOfStock
+                    ? 'Tạm hết hàng'
+                    : `Thêm vào giỏ (${formatVnd(calculatedUnitPrice * quantity)})`}
+                </span>
               </button>
 
               <button
                 type="button"
+                disabled={isOutOfStock}
                 onClick={handleBuyNow}
-                className="py-3.5 px-6 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-sm transition"
+                className="py-3.5 px-6 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm transition"
               >
                 Mua ngay
               </button>
@@ -406,22 +478,27 @@ export const ProductDetailPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 pb-4">
           <div>
             <h3 className="text-lg font-black text-stone-900">
-              Đánh giá hương vị từ Khách hàng ({reviews.filter((r) => r.productId === selectedProduct.id).length})
+              Đánh giá hương vị từ Khách hàng ({productReviews.length})
             </h3>
             <p className="text-xs text-stone-500 mt-0.5">
-              Chia sẻ trải nghiệm chiết xuất thực tế của bạn với mẻ rang này
+              Chia sẻ trải nghiệm chiết xuất thực tế của bạn với mẻ rang này (lưu trên hệ thống)
             </p>
           </div>
           <div className="px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold">
-            ★ 5.0 / 5.0 Tuyệt hảo
+            ★ {averageRating} / 5.0 {productReviews.length > 0 ? `(${productReviews.length} đánh giá)` : 'Chưa có đánh giá'}
           </div>
         </div>
 
         {/* Review List */}
         <div className="space-y-4">
-          {reviews
-            .filter((r) => r.productId === selectedProduct.id)
-            .map((rev) => (
+          {isLoadingReviews ? (
+            <p className="text-xs text-stone-400 py-4 text-center">Đang tải đánh giá sản phẩm...</p>
+          ) : productReviews.length === 0 ? (
+            <p className="text-xs text-stone-500 py-4 text-center">
+              Chưa có đánh giá nào cho dòng hạt này. Hãy là người đầu tiên chia sẻ cảm nhận!
+            </p>
+          ) : (
+            productReviews.map((rev) => (
               <div key={rev.id} className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
@@ -430,25 +507,52 @@ export const ProductDetailPage: React.FC = () => {
                       {rev.brewMethod}
                     </span>
                   </div>
-                  <span className="text-stone-400">{rev.createdAt}</span>
+                  <span className="text-stone-400">
+                    {new Date(rev.createdAt).toLocaleDateString('vi-VN')}
+                  </span>
                 </div>
                 <div className="text-amber-500 text-xs">{'★'.repeat(rev.rating)}</div>
                 <p className="text-xs text-stone-600 leading-relaxed">{rev.comment}</p>
               </div>
-            ))}
+            ))
+          )}
         </div>
 
         {/* Submit New Review Form */}
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!reviewComment.trim()) return;
-            addProductReview(selectedProduct.id, reviewRating, reviewBrewMethod, reviewComment.trim());
-            setReviewComment('');
+            if (!reviewComment.trim() || isSubmittingReview) return;
+            setIsSubmittingReview(true);
+            try {
+              const created = await addProductReview(
+                selectedProduct.id,
+                reviewRating,
+                reviewBrewMethod,
+                reviewComment.trim()
+              );
+              if (created) {
+                setProductReviews((prev) => [created, ...prev]);
+                setReviewComment('');
+              }
+            } finally {
+              setIsSubmittingReview(false);
+            }
           }}
           className="pt-4 border-t border-stone-100 space-y-3 text-xs"
         >
-          <div className="font-bold text-stone-800">Gửi nhận xét hương vị của bạn</div>
+          <div className="flex items-center justify-between">
+            <div className="font-bold text-stone-800">Gửi nhận xét hương vị của bạn</div>
+            {!currentUser && (
+              <button
+                type="button"
+                onClick={() => setActivePage('LOGIN')}
+                className="text-amber-800 font-bold hover:underline"
+              >
+                Đăng nhập để đánh giá →
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-stone-600 font-medium block mb-1">Dụng cụ pha bạn sử dụng</label>
@@ -481,9 +585,10 @@ export const ProductDetailPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold transition shrink-0"
+              disabled={isSubmittingReview}
+              className="px-5 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white font-bold transition shrink-0"
             >
-              Gửi đánh giá
+              {isSubmittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}
             </button>
           </div>
         </form>
