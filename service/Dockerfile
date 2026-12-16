@@ -28,12 +28,18 @@ FROM eclipse-temurin:17-jre-alpine AS runtime
 ARG MODULE=api-gateway
 WORKDIR /app
 
-RUN addgroup -S roastrush && adduser -S roastrush -G roastrush
+RUN apk update && apk upgrade --no-cache && apk add --no-cache wget \
+    && addgroup -S roastrush && adduser -S roastrush -G roastrush \
+    && mkdir -p /app/uploads/products
+
 COPY --from=builder /workspace/${MODULE}/target/*.jar app.jar
 
-RUN chown roastrush:roastrush app.jar
+RUN chown -R roastrush:roastrush /app
 USER roastrush
 
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:${SERVER_PORT:-8080}/actuator/health/readiness || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom -jar app.jar"]
 
