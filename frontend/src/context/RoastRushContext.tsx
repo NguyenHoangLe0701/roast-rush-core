@@ -113,6 +113,11 @@ export interface VoucherInfo {
   value: number;
   minOrderVnd: number;
   maxDiscountVnd?: number;
+  usageLimit?: number;
+  usedCount?: number;
+  startsAt?: string;
+  expiresAt?: string;
+  active?: boolean;
 }
 
 const DEFAULT_SYSTEM_SETTINGS: SystemSettingsConfig = {
@@ -312,6 +317,7 @@ const ADMIN_TAB_TO_PATH: Record<AdminTab, string> = {
   PAYMENTS: '/admin/payments',
   VOUCHERS: '/admin/vouchers',
   CUSTOMERS: '/admin/customers',
+  REVIEWS: '/admin/reviews',
   AUDIT_LOGS: '/admin/audit-logs',
   SETTINGS: '/admin/settings',
 };
@@ -323,6 +329,7 @@ const parseAdminSubRoute = (cleanPath: string): AdminTab => {
   if (cleanPath === '/admin/payments') return 'PAYMENTS';
   if (cleanPath === '/admin/vouchers') return 'VOUCHERS';
   if (cleanPath === '/admin/customers') return 'CUSTOMERS';
+  if (cleanPath === '/admin/reviews') return 'REVIEWS';
   if (cleanPath === '/admin/audit-logs') return 'AUDIT_LOGS';
   if (cleanPath === '/admin/settings') return 'SETTINGS';
   return 'OVERVIEW';
@@ -563,6 +570,12 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           discountType: v.discountType,
           value: v.discountValue,
           minOrderVnd: v.minOrderVnd,
+          maxDiscountVnd: v.maxDiscountVnd ?? undefined,
+          usageLimit: v.usageLimit ?? undefined,
+          usedCount: v.usedCount ?? 0,
+          startsAt: v.startsAt ?? undefined,
+          expiresAt: v.expiresAt ?? undefined,
+          active: v.active !== false,
         }))
       );
     }
@@ -1283,6 +1296,11 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         discountType: v.discountType,
         discountValue: v.value,
         minOrderVnd: v.minOrderVnd,
+        maxDiscountVnd: v.maxDiscountVnd ?? null,
+        usageLimit: v.usageLimit ?? null,
+        startsAt: v.startsAt ?? null,
+        expiresAt: v.expiresAt ?? null,
+        active: v.active !== false,
       });
       if (res.success) {
         setVouchers((prev) => {

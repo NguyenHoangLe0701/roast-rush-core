@@ -252,6 +252,45 @@ export interface AdminAuditLogsQuery {
   action?: string;
 }
 
+export interface AdminVoucherDto {
+  code: string;
+  description: string;
+  discountType: 'FIXED' | 'PERCENT';
+  discountValue: number;
+  minOrderVnd: number;
+  maxDiscountVnd?: number | null;
+  usageLimit?: number | null;
+  usedCount?: number;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  active?: boolean;
+}
+
+export interface SettlementOutboxDto {
+  id: string;
+  orderCode: string;
+  userId?: string | null;
+  amountVnd: number;
+  status: 'PENDING' | 'DELIVERED' | 'FAILED' | string;
+  attempts: number;
+  lastError?: string | null;
+  nextRetryAt: string;
+  createdAt?: string;
+}
+
+export interface AdminReviewDto {
+  id: string;
+  productId: string;
+  productName?: string | null;
+  userId?: string | null;
+  authorName: string;
+  rating: number;
+  brewMethod: string;
+  comment: string;
+  verifiedPurchase?: boolean;
+  createdAt: string;
+}
+
 /**
  * Helper kiểm tra nhanh trạng thái kết nối tới Backend API (Spring Boot Actuator / Health)
  */
@@ -651,18 +690,13 @@ export const adminApi = {
     return data;
   },
 
-  getVouchersApi: async (): Promise<
-    ApiResponse<
-      Array<{
-        code: string;
-        description: string;
-        discountType: 'FIXED' | 'PERCENT';
-        discountValue: number;
-        minOrderVnd: number;
-      }>
-    >
-  > => {
-    const { data } = await axiosClient.get('/vouchers');
+  getVouchersApi: async (): Promise<ApiResponse<AdminVoucherDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<AdminVoucherDto[]>>('/vouchers');
+    return data;
+  },
+
+  getAdminVouchersApi: async (): Promise<ApiResponse<AdminVoucherDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<AdminVoucherDto[]>>('/admin/vouchers');
     return data;
   },
 
@@ -672,13 +706,112 @@ export const adminApi = {
     discountType: 'FIXED' | 'PERCENT';
     discountValue: number;
     minOrderVnd: number;
-  }): Promise<ApiResponse<unknown>> => {
-    const { data } = await axiosClient.post('/admin/vouchers', payload);
+    maxDiscountVnd?: number | null;
+    usageLimit?: number | null;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    active?: boolean;
+  }): Promise<ApiResponse<AdminVoucherDto>> => {
+    const { data } = await axiosClient.post<ApiResponse<AdminVoucherDto>>('/admin/vouchers', payload);
+    return data;
+  },
+
+  updateVoucherApi: async (
+    code: string,
+    payload: {
+      description?: string;
+      discountType?: 'FIXED' | 'PERCENT';
+      discountValue?: number;
+      minOrderVnd?: number;
+      maxDiscountVnd?: number | null;
+      usageLimit?: number | null;
+      startsAt?: string | null;
+      expiresAt?: string | null;
+      active?: boolean;
+    }
+  ): Promise<ApiResponse<AdminVoucherDto>> => {
+    const { data } = await axiosClient.put<ApiResponse<AdminVoucherDto>>(
+      `/admin/vouchers/${code}`,
+      payload
+    );
     return data;
   },
 
   deleteVoucherApi: async (code: string): Promise<ApiResponse<void>> => {
     const { data } = await axiosClient.delete(`/admin/vouchers/${code}`);
+    return data;
+  },
+
+  exportOrdersCsvApi: async (query: {
+    keyword?: string;
+    status?: OrderStatus | 'ALL';
+    sort?: string;
+  }): Promise<Blob> => {
+    const { data } = await axiosClient.get<Blob>('/admin/orders/export', {
+      params: {
+        keyword: query.keyword?.trim() || undefined,
+        status: query.status && query.status !== 'ALL' ? query.status : undefined,
+        sort: query.sort ?? 'CREATED_DESC',
+      },
+      responseType: 'blob',
+    });
+    return data;
+  },
+
+  exportCustomersCsvApi: async (query: AdminCustomersQuery = {}): Promise<Blob> => {
+    const { data } = await axiosClient.get<Blob>('/admin/customers/export', {
+      params: {
+        keyword: query.keyword?.trim() || undefined,
+        tier: query.tier && query.tier !== 'ALL' ? query.tier : undefined,
+        status: query.status && query.status !== 'ALL' ? query.status : undefined,
+        sort: query.sort ?? 'SPENT_DESC',
+      },
+      responseType: 'blob',
+    });
+    return data;
+  },
+
+  getOutboxEntriesApi: async (
+    status?: string
+  ): Promise<ApiResponse<SettlementOutboxDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<SettlementOutboxDto[]>>(
+      '/admin/payments/outbox',
+      {
+        params: status && status !== 'ALL' ? { status } : undefined,
+      }
+    );
+    return data;
+  },
+
+  retryOutboxEntryApi: async (outboxId: string): Promise<ApiResponse<SettlementOutboxDto>> => {
+    const { data } = await axiosClient.post<ApiResponse<SettlementOutboxDto>>(
+      `/admin/payments/outbox/${outboxId}/retry`
+    );
+    return data;
+  },
+
+  getAdminReviewsApi: async (query?: {
+    keyword?: string;
+    rating?: number;
+  }): Promise<ApiResponse<AdminReviewDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<AdminReviewDto[]>>('/admin/reviews', {
+      params: {
+        keyword: query?.keyword?.trim() || undefined,
+        rating: query?.rating || undefined,
+      },
+    });
+    return data;
+  },
+
+  deleteAdminReviewApi: async (reviewId: string): Promise<ApiResponse<void>> => {
+    const { data } = await axiosClient.delete<ApiResponse<void>>(`/admin/reviews/${reviewId}`);
+    return data;
+  },
+
+  getAdminNewsletterApi: async (): Promise<
+    ApiResponse<Array<{ id: string; email: string; createdAt: string }>>
+  > => {
+    const { data } = await axiosClient.get('/admin/newsletter');
     return data;
   },
 
