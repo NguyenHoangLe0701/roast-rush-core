@@ -19,7 +19,7 @@ import {
 } from '../data/mockData';
 import { generateIdempotencyKey } from '../lib/http/axiosClient';
 import { authApi } from '../features/auth/api/auth.api';
-import { adminApi } from '../features/admin/api/admin.api';
+import { adminApi, InitiatePaymentResponseDto } from '../features/admin/api/admin.api';
 import { AdminTab } from '../components/layout/admin/AdminSidebar';
 
 export type ActivePage =
@@ -253,13 +253,14 @@ interface RoastRushContextValue {
   rushFlashSaleItem: (item: FlashSaleItem) => void;
   addCatalogProductToCart: (product: Product, customQuantity?: number, customWeight?: number) => void;
   manualReleaseReservation: () => void;
-  processIdempotentPayment: (customShipping?: {
+  initiateCheckoutPayment: (customShipping?: {
     recipientName: string;
     recipientPhone: string;
     streetAddress: string;
     province?: string;
     deliveryNote?: string;
-  }) => Promise<void> | void;
+  }) => Promise<{ orderCode: string; payment: InitiatePaymentResponseDto } | null>;
+  completePaidCheckout: (orderCode: string) => Promise<void>;
 }
 
 const PAGE_TO_PATH: Record<ActivePage, string> = {
@@ -1277,15 +1278,6 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let backendExpiresAt: string | undefined;
 
     try {
-      const reserveRes = await adminApi.reserveFlashSaleApi({
-        flashSaleItemId: item.id,
-        userId: actorUserId,
-        quantity: 1,
-      });
-      if (reserveRes.success && reserveRes.data) {
-        backendRemaining = reserveRes.data.remainingStock;
-      }
-
       const orderRes = await adminApi.createOrderReservationApi({
         userId: actorUserId,
         skuId: item.skuId,
@@ -1294,8 +1286,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         skuCode: item.skuCode,
         quantity: 1,
         recipientName: currentUser?.fullName || 'Khách hàng RoastRush',
-        recipientPhone: currentUser?.phone || '0908123456',
-        streetAddress: currentUser?.defaultAddress || '68 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+        recipientPhone: currentUser?.phone || '0900000000',
+        streetAddress: currentUser?.defaultAddress || 'Chờ cập nhật địa chỉ giao hàng',
         totalPayableVnd: item.salePriceVnd,
         ttlMinutes: systemSettings.reservationTtlMinutes || 15,
       });
@@ -1303,6 +1295,14 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         backendOrderCode = orderRes.data.orderCode;
         backendReservationId = orderRes.data.reservationId;
         backendExpiresAt = orderRes.data.expiresAt;
+      }
+
+      const campRes = await adminApi.getActiveFlashSaleCampaignApi();
+      if (campRes.success && campRes.data) {
+        const refreshedItem = campRes.data.items.find((x) => x.id === item.id);
+        if (refreshedItem) {
+          backendRemaining = refreshedItem.remainingStock;
+        }
       }
     } catch (err) {
       const apiErr = extractBackendApiError(err);
@@ -1616,128 +1616,141 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('warn', 'Đã gỡ mã giảm giá.');
   };
 
-  const processIdempotentPayment = async (customShipping?: {
+  const initiateCheckoutPayment = async (customShipping?: {
     recipientName: string;
     recipientPhone: string;
     streetAddress: string;
     province?: string;
     deliveryNote?: string;
-  }) => {
+  }): Promise<{ orderCode: string; payment: InitiatePaymentResponseDto } | null> => {
     if (cartItems.length === 0) {
       showToast('error', 'Giỏ hàng của bạn đang trống!');
-      return;
+      return null;
     }
 
     if (activeReservation && activeReservation.status === ReservationStatus.EXPIRED) {
       showToast('error', 'Thời gian giữ chỗ ưu đãi 15 phút đã hết hạn. Vui lòng đặt lại.');
-      return;
+      return null;
     }
 
     if (processedIdempotencyKeys.has(currentIdempotencyKey)) {
       showToast('warn', 'Đơn hàng đang được xử lý, vui lòng không bấm thanh toán nhiều lần.');
-      return;
+      return null;
     }
 
     const shippingFee =
       cartSubtotal >= systemSettings.freeShippingThresholdVnd ? 0 : 30000;
-    const totalAmount = Math.max(0, cartSubtotal + shippingFee - voucherDiscountAmount);
-    const now = new Date();
-    let orderCode =
-      activeReservation?.orderCode ||
-      `RR${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(
-        2,
-        '0'
-      )}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const clientEstimateTotal = Math.max(0, cartSubtotal + shippingFee - voucherDiscountAmount);
 
-    const buyerName = customShipping?.recipientName || currentUser?.fullName || 'Khách hàng RoastRush';
-    const buyerPhone = customShipping?.recipientPhone || currentUser?.phone || '0908123456';
-    const buyerStreet =
-      customShipping?.streetAddress ||
-      currentUser?.defaultAddress ||
-      '68 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh';
+    const buyerName = (customShipping?.recipientName || currentUser?.fullName || '').trim();
+    const buyerPhone = (customShipping?.recipientPhone || currentUser?.phone || '').trim();
+    const buyerStreet = (customShipping?.streetAddress || currentUser?.defaultAddress || '').trim();
     const buyerProvince = customShipping?.province || 'TP. Hồ Chí Minh';
 
-    // Try end-to-end Backend flow: order-service -> payment-service (/initiate -> /webhook)
+    if (!buyerName || !buyerPhone || !buyerStreet) {
+      showToast('warn', 'Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ nhận hàng.');
+      return null;
+    }
+
+    const mappedItems = cartItems.map((c) => ({
+      skuId: c.skuId,
+      productName: c.productName,
+      skuCode: c.skuCode,
+      weightGrams: c.weightGrams,
+      grindOption: c.grindOption,
+      quantity: c.quantity,
+      unitPriceVnd: c.unitPriceVnd,
+      subtotalVnd: c.subtotalVnd,
+      flashSaleItemId: c.flashSaleItemId,
+    }));
+
     try {
-      const orderRes = await adminApi.createOrderReservationApi({
-        userId: currentUser?.id || 'guest',
-        skuId: cartItems[0].skuId,
-        flashSaleItemId: cartItems.find((i) => i.flashSaleItemId)?.flashSaleItemId,
-        productName: cartItems[0].productName,
-        skuCode: cartItems[0].skuCode,
-        quantity: cartItems[0].quantity,
-        recipientName: buyerName,
-        recipientPhone: buyerPhone,
-        streetAddress: buyerStreet,
-        province: buyerProvince,
-        deliveryNote: customShipping?.deliveryNote,
-        subtotalAmountVnd: cartSubtotal,
-        shippingFeeVnd: shippingFee,
-        discountAmountVnd: voucherDiscountAmount,
-        totalPayableVnd: totalAmount,
-        ttlMinutes: systemSettings.reservationTtlMinutes || 15,
-        items: cartItems.map((c) => ({
-          skuId: c.skuId,
-          productName: c.productName,
-          skuCode: c.skuCode,
-          weightGrams: c.weightGrams,
-          grindOption: c.grindOption,
-          quantity: c.quantity,
-          unitPriceVnd: c.unitPriceVnd,
-          subtotalVnd: c.subtotalVnd,
-          flashSaleItemId: c.flashSaleItemId,
-        })),
-      });
-      if (orderRes.success && orderRes.data?.orderCode) {
-        orderCode = orderRes.data.orderCode;
+      let orderCode = activeReservation?.orderCode;
+      let authoritativeTotal = clientEstimateTotal;
+
+      if (orderCode && activeReservation?.status === ReservationStatus.HOLDING) {
+        const updateRes = await adminApi.updateOrderCheckoutApi(orderCode, {
+          recipientName: buyerName,
+          recipientPhone: buyerPhone,
+          streetAddress: buyerStreet,
+          province: buyerProvince,
+          deliveryNote: customShipping?.deliveryNote,
+          voucherCode: appliedVoucher?.code,
+          items: mappedItems,
+        });
+        if (updateRes.success && updateRes.data) {
+          orderCode = updateRes.data.orderCode;
+          authoritativeTotal = updateRes.data.totalPayableVnd;
+        }
+      } else {
+        const orderRes = await adminApi.createOrderReservationApi({
+          userId: currentUser?.id || 'guest',
+          skuId: cartItems[0].skuId,
+          flashSaleItemId: cartItems.find((i) => i.flashSaleItemId)?.flashSaleItemId,
+          productName: cartItems[0].productName,
+          skuCode: cartItems[0].skuCode,
+          quantity: cartItems[0].quantity,
+          recipientName: buyerName,
+          recipientPhone: buyerPhone,
+          streetAddress: buyerStreet,
+          province: buyerProvince,
+          deliveryNote: customShipping?.deliveryNote,
+          subtotalAmountVnd: cartSubtotal,
+          shippingFeeVnd: shippingFee,
+          discountAmountVnd: voucherDiscountAmount,
+          totalPayableVnd: clientEstimateTotal,
+          ttlMinutes: systemSettings.reservationTtlMinutes || 15,
+          voucherCode: appliedVoucher?.code,
+          items: mappedItems,
+        });
+        if (orderRes.success && orderRes.data?.orderCode) {
+          orderCode = orderRes.data.orderCode;
+          if (typeof orderRes.data.totalPayableVnd === 'number') {
+            authoritativeTotal = orderRes.data.totalPayableVnd;
+          }
+        }
+      }
+
+      if (!orderCode) {
+        showToast('error', 'Không tạo được mã đơn hàng để thanh toán.');
+        return null;
       }
 
       const initRes = await adminApi.initiatePaymentApi({
         orderCode,
         provider: selectedProvider,
-        amountVnd: totalAmount,
+        amountVnd: authoritativeTotal,
         idempotencyKey: currentIdempotencyKey,
         userId: currentUser?.id,
       });
 
       if (initRes.success && initRes.data) {
-        const webhookRes = await adminApi.submitPaymentWebhookApi({
-          orderCode,
-          transactionRef: initRes.data.transactionRef,
-          providerTransactionNo: `${Math.floor(100000000 + Math.random() * 900000000)}`,
-          provider: selectedProvider,
-          amountVnd: totalAmount,
-          idempotencyKey: initRes.data.idempotencyKey || currentIdempotencyKey,
-          signature: initRes.data.signature,
-          userId: currentUser?.id,
-        });
-
-        if (webhookRes.success) {
-          await refreshCustomersFromBackend();
-          setProcessedIdempotencyKeys((prev) => new Set(prev).add(currentIdempotencyKey));
-          setActiveReservation(null);
-          setCartItems([]);
-          setAppliedVoucher(null);
-          setCurrentIdempotencyKey(generateIdempotencyKey());
-          showToast(
-            'success',
-            `Đặt hàng & Thanh toán qua ${selectedProvider} thành công (${formatVnd(totalAmount)})!`
-          );
-          setActivePage('ORDERS');
-          return;
-        }
+        return { orderCode, payment: initRes.data };
       }
+
+      showToast('error', 'Không thể khởi tạo phiên thanh toán.');
+      return null;
     } catch (err) {
       const apiErr = extractBackendApiError(err);
       showToast(
         'error',
         apiErr.isBackendError
-          ? apiErr.message || 'Thanh toán bị từ chối bởi hệ thống.'
+          ? apiErr.message || 'Khởi tạo thanh toán bị từ chối bởi hệ thống.'
           : 'Không thể kết nối máy chủ thanh toán. Vui lòng thử lại sau.'
       );
-      return;
+      return null;
     }
-    showToast('error', 'Không nhận được phản hồi xác nhận thanh toán từ máy chủ.');
+  };
+
+  const completePaidCheckout = async (orderCode: string) => {
+    await refreshCustomersFromBackend();
+    setProcessedIdempotencyKeys((prev) => new Set(prev).add(currentIdempotencyKey));
+    setActiveReservation(null);
+    setCartItems([]);
+    setAppliedVoucher(null);
+    setCurrentIdempotencyKey(generateIdempotencyKey());
+    showToast('success', `Đơn hàng #${orderCode} đã được xác nhận thanh toán thành công!`);
+    setActivePage('ORDERS');
   };
 
   return (
@@ -1807,7 +1820,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         rushFlashSaleItem,
         addCatalogProductToCart,
         manualReleaseReservation,
-        processIdempotentPayment,
+        initiateCheckoutPayment,
+        completePaidCheckout,
       }}
     >
       {children}

@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
   Clock,
+  ExternalLink,
   Gift,
   Minus,
   Plus,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Tag,
@@ -17,6 +18,7 @@ import { formatVnd } from '../../data/mockData';
 import { PaymentProvider, ReservationStatus } from '../../types/domain.types';
 import { formatCountdown } from '../../components/layout/ReservationHoldBanner';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
+import { adminApi, InitiatePaymentResponseDto } from '../admin/api/admin.api';
 
 const PROVINCE_OPTIONS: DropdownOption<string>[] = [
   { value: 'TP. Hồ Chí Minh', label: 'TP. Hồ Chí Minh (Giao hỏa tốc 2h)' },
@@ -45,19 +47,68 @@ export const CheckoutSection: React.FC = () => {
     setActivePage,
     systemSettings,
     manualReleaseReservation,
-    processIdempotentPayment,
+    initiateCheckoutPayment,
+    completePaidCheckout,
   } = useRoastRush();
 
-  const [recipientName, setRecipientName] = useState(currentUser?.fullName || 'Nguyễn Minh Quân');
-  const [recipientPhone, setRecipientPhone] = useState(currentUser?.phone || '0908123456');
+  const [recipientName, setRecipientName] = useState(currentUser?.fullName || '');
+  const [recipientPhone, setRecipientPhone] = useState(currentUser?.phone || '');
   const [province, setProvince] = useState('TP. Hồ Chí Minh');
-  const [address, setAddress] = useState(
-    currentUser?.defaultAddress || '68 Nguyễn Huệ, Phường Bến Nghé, Quận 1'
-  );
+  const [address, setAddress] = useState(currentUser?.defaultAddress || '');
   const [giftWrap, setGiftWrap] = useState(false);
   const [note, setNote] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
-  const [showQrModal, setShowQrModal] = useState(false);
+  const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
+  const [paymentSession, setPaymentSession] = useState<{
+    orderCode: string;
+    payment: InitiatePaymentResponseDto;
+  } | null>(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [statusNote, setStatusNote] = useState<string>(
+    'Đang chờ hệ thống nhận IPN / Webhook xác thực từ cổng thanh toán...'
+  );
+
+  const vnpayEnabled = systemSettings.vnpayEnabled !== false;
+  const momoEnabled = systemSettings.momoEnabled !== false;
+  const noPaymentProviderAvailable = !vnpayEnabled && !momoEnabled;
+
+  useEffect(() => {
+    if (selectedProvider === PaymentProvider.VNPAY && !vnpayEnabled && momoEnabled) {
+      setSelectedProvider(PaymentProvider.MOMO);
+    } else if (selectedProvider === PaymentProvider.MOMO && !momoEnabled && vnpayEnabled) {
+      setSelectedProvider(PaymentProvider.VNPAY);
+    }
+  }, [vnpayEnabled, momoEnabled, selectedProvider, setSelectedProvider]);
+
+  const checkPaymentSettlement = async (orderCode: string) => {
+    setIsCheckingStatus(true);
+    try {
+      const res = await adminApi.getPaymentStatusApi(orderCode);
+      if (res.success && res.data) {
+        if (res.data.status === 'SUCCESS') {
+          setPaymentSession(null);
+          await completePaidCheckout(orderCode);
+          return true;
+        }
+        if (res.data.status === 'FAILED') {
+          setStatusNote('Giao dịch thanh toán không thành công. Vui lòng thử lại.');
+        }
+      }
+    } catch {
+      // Keep polling quietly until settled or user cancels
+    } finally {
+      setIsCheckingStatus(false);
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    if (!paymentSession) return;
+    const timer = setInterval(() => {
+      void checkPaymentSettlement(paymentSession.orderCode);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [paymentSession?.orderCode]);
 
   const freeShippingThreshold = systemSettings.freeShippingThresholdVnd ?? 500000;
   const shippingFee = cartItems.length > 0 ? (cartSubtotal >= freeShippingThreshold ? 0 : 30000) : 0;
@@ -71,18 +122,27 @@ export const CheckoutSection: React.FC = () => {
     }
   };
 
-  const handleConfirmQrPaid = () => {
-    setShowQrModal(false);
-    const fullNote = [giftWrap ? '[Đóng hộp quà tặng Specialty]' : '', note.trim()]
-      .filter(Boolean)
-      .join(' - ');
-    processIdempotentPayment({
-      recipientName,
-      recipientPhone,
-      streetAddress: `${address}, ${province}`,
-      province,
-      deliveryNote: fullNote || undefined,
-    });
+  const handleStartPayment = async () => {
+    if (isInitiatingPayment || noPaymentProviderAvailable) return;
+    setIsInitiatingPayment(true);
+    try {
+      const fullNote = [giftWrap ? '[Đóng hộp quà tặng Specialty]' : '', note.trim()]
+        .filter(Boolean)
+        .join(' - ');
+      const session = await initiateCheckoutPayment({
+        recipientName,
+        recipientPhone,
+        streetAddress: `${address}, ${province}`,
+        province,
+        deliveryNote: fullNote || undefined,
+      });
+      if (session) {
+        setStatusNote('Đang chờ hệ thống nhận IPN / Webhook xác thực từ cổng thanh toán...');
+        setPaymentSession(session);
+      }
+    } finally {
+      setIsInitiatingPayment(false);
+    }
   };
 
   if (cartItems.length === 0) {
@@ -357,21 +417,31 @@ export const CheckoutSection: React.FC = () => {
             <div className="space-y-2.5">
               <button
                 type="button"
-                onClick={() => setSelectedProvider(PaymentProvider.VNPAY)}
+                disabled={!vnpayEnabled}
+                onClick={() => vnpayEnabled && setSelectedProvider(PaymentProvider.VNPAY)}
                 className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition ${
-                  selectedProvider === PaymentProvider.VNPAY
+                  !vnpayEnabled
+                    ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-70'
+                    : selectedProvider === PaymentProvider.VNPAY
                     ? 'bg-blue-50/60 border-blue-600 text-stone-900'
                     : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
                 }`}
               >
                 <div>
-                  <div className="text-sm font-bold text-blue-900">Cổng thanh toán VNPay QR / Thẻ ATM</div>
+                  <div className="text-sm font-bold text-blue-900 flex items-center gap-2">
+                    <span>Cổng thanh toán VNPay QR / Thẻ ATM</span>
+                    {!vnpayEnabled && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-stone-200 text-stone-600">
+                        Tạm bảo trì
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-stone-500 mt-0.5">
                     Quét mã QR ngân hàng hoặc thẻ nội địa/quốc tế
                   </div>
                 </div>
                 <div className="w-4 h-4 rounded-full border-2 border-blue-600 flex items-center justify-center">
-                  {selectedProvider === PaymentProvider.VNPAY && (
+                  {selectedProvider === PaymentProvider.VNPAY && vnpayEnabled && (
                     <div className="w-2 h-2 rounded-full bg-blue-600" />
                   )}
                 </div>
@@ -379,19 +449,29 @@ export const CheckoutSection: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setSelectedProvider(PaymentProvider.MOMO)}
+                disabled={!momoEnabled}
+                onClick={() => momoEnabled && setSelectedProvider(PaymentProvider.MOMO)}
                 className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition ${
-                  selectedProvider === PaymentProvider.MOMO
+                  !momoEnabled
+                    ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-70'
+                    : selectedProvider === PaymentProvider.MOMO
                     ? 'bg-pink-50/60 border-pink-600 text-stone-900'
                     : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
                 }`}
               >
                 <div>
-                  <div className="text-sm font-bold text-pink-700">Ví điện tử MoMo</div>
+                  <div className="text-sm font-bold text-pink-700 flex items-center gap-2">
+                    <span>Ví điện tử MoMo</span>
+                    {!momoEnabled && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-stone-200 text-stone-600">
+                        Tạm bảo trì
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-stone-500 mt-0.5">Thanh toán siêu tốc qua ứng dụng MoMo</div>
                 </div>
                 <div className="w-4 h-4 rounded-full border-2 border-pink-600 flex items-center justify-center">
-                  {selectedProvider === PaymentProvider.MOMO && (
+                  {selectedProvider === PaymentProvider.MOMO && momoEnabled && (
                     <div className="w-2 h-2 rounded-full bg-pink-600" />
                   )}
                 </div>
@@ -423,44 +503,52 @@ export const CheckoutSection: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setShowQrModal(true)}
-              className="w-full py-3.5 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+              disabled={isInitiatingPayment || noPaymentProviderAvailable}
+              onClick={() => void handleStartPayment()}
+              className="w-full py-3.5 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"
             >
               <QrCode className="w-4 h-4" />
-              <span>Thanh toán qua {selectedProvider} ({formatVnd(finalTotal)})</span>
+              <span>
+                {noPaymentProviderAvailable
+                  ? 'Hệ thống thanh toán đang bảo trì'
+                  : isInitiatingPayment
+                  ? 'Đang khởi tạo phiên thanh toán...'
+                  : `Thanh toán qua ${selectedProvider} (${formatVnd(finalTotal)})`}
+              </span>
             </button>
 
             <div className="flex items-center justify-center gap-2 text-xs text-stone-500 pt-1">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Bảo mật chữ ký số HMAC • Chống trừ tiền 2 lần</span>
+              <span>Bảo mật chữ ký số HMAC • Xác thực từ máy chủ cổng thanh toán</span>
             </div>
           </div>
         </div>
       </section>
 
       {/* =====================================================================
-          VNPAY / MOMO QR PAYMENT GATEWAY MODAL (Task 2.3)
+          REAL PAYMENT GATEWAY MODAL (Dynamic VietQR + Sandbox Redirect + Auto Polling)
       ===================================================================== */}
-      {showQrModal && (
+      {paymentSession && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() => setShowQrModal(false)}
+            onClick={() => setPaymentSession(null)}
             className="fixed inset-0 bg-stone-900/50 backdrop-blur-xs"
           />
 
-          <div className="relative z-10 w-full max-w-md rounded-3xl bg-white border border-stone-200 shadow-2xl p-6 space-y-5 text-center">
+          <div className="relative z-10 w-full max-w-md rounded-3xl bg-white border border-stone-200 shadow-2xl p-6 space-y-4 text-center">
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
               <span
                 className={`px-3 py-1 rounded-full text-xs font-extrabold ${
-                  selectedProvider === PaymentProvider.VNPAY
+                  paymentSession.payment.provider === PaymentProvider.VNPAY
                     ? 'bg-blue-50 text-blue-700'
                     : 'bg-pink-50 text-pink-700'
                 }`}
               >
-                Cổng Thanh Toán {selectedProvider}
+                Cổng Thanh Toán {paymentSession.payment.provider}
               </span>
               <button
-                onClick={() => setShowQrModal(false)}
+                type="button"
+                onClick={() => setPaymentSession(null)}
                 className="p-1 rounded-lg text-stone-400 hover:text-stone-700"
               >
                 <X className="w-5 h-5" />
@@ -468,50 +556,65 @@ export const CheckoutSection: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <div className="text-xs text-stone-500">Số tiền cần thanh toán</div>
-              <div className="text-2xl font-black text-stone-900">{formatVnd(finalTotal)}</div>
+              <div className="text-xs text-stone-500">Số tiền cần thanh toán (Xác thực từ Server)</div>
+              <div className="text-2xl font-black text-stone-900">
+                {formatVnd(paymentSession.payment.amountVnd)}
+              </div>
             </div>
 
-            {/* Simulated QR Code Visual */}
-            <div className="w-52 h-52 mx-auto rounded-2xl bg-stone-50 border-2 border-dashed border-stone-300 flex flex-col items-center justify-center p-4 space-y-2">
-              <QrCode
-                className={`w-28 h-28 ${
-                  selectedProvider === PaymentProvider.VNPAY ? 'text-blue-900' : 'text-pink-700'
-                }`}
+            {/* Dynamic VietQR Visual */}
+            <div className="w-56 h-56 mx-auto rounded-2xl bg-stone-50 border border-stone-200 overflow-hidden flex items-center justify-center p-2">
+              <img
+                src={paymentSession.payment.qrImageUrl}
+                alt={`VietQR thanh toán đơn ${paymentSession.orderCode}`}
+                className="w-full h-full object-contain rounded-xl"
               />
-              <span className="text-[11px] font-semibold text-stone-500">
-                Quét mã bằng ứng dụng {selectedProvider === PaymentProvider.VNPAY ? 'Ngân hàng / VNPay' : 'MoMo'}
-              </span>
             </div>
 
-            <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-1 text-left">
+            <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-1.5 text-left">
+              <div className="flex justify-between">
+                <span className="text-stone-500">Ngân hàng / STK:</span>
+                <span className="font-mono font-bold text-stone-900">
+                  {paymentSession.payment.bankName} • {paymentSession.payment.accountNo}
+                </span>
+              </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Nội dung chuyển khoản:</span>
-                <span className="font-mono font-bold text-stone-900">
-                  {activeReservation?.orderCode || 'ROASTRUSH-PAY'}
+                <span className="font-mono font-bold text-amber-800">
+                  {paymentSession.payment.transferContent}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Đơn vị thụ hưởng:</span>
-                <span className="font-bold text-stone-900">CTCP CA PHE DAC SAN ROASTRUSH</span>
+                <span className="font-bold text-stone-900">
+                  {paymentSession.payment.accountName}
+                </span>
               </div>
             </div>
 
-            <div className="flex gap-2.5 pt-2">
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex items-center justify-center gap-2">
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+              <span>{statusNote}</span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <a
+                href={paymentSession.payment.paymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-3 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Mở cổng Sandbox</span>
+              </a>
               <button
                 type="button"
-                onClick={() => setShowQrModal(false)}
-                className="flex-1 py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition"
+                disabled={isCheckingStatus}
+                onClick={() => void checkPaymentSettlement(paymentSession.orderCode)}
+                className="flex-1 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-300 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
               >
-                Đổi phương thức
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmQrPaid}
-                className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Xác nhận đã thanh toán</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                <span>{isCheckingStatus ? 'Đang kiểm tra...' : 'Kiểm tra trạng thái'}</span>
               </button>
             </div>
           </div>

@@ -97,6 +97,7 @@ export interface CreateOrderReservationPayload {
   discountAmountVnd?: number;
   totalPayableVnd: number;
   ttlMinutes?: number;
+  voucherCode?: string;
   items?: Array<{
     skuId: string;
     productName: string;
@@ -117,15 +118,42 @@ export interface ReserveOrderResponseDto {
   orderStatus: OrderStatus;
   reservationStatus: string;
   expiresAt: string;
+  totalPayableVnd?: number;
+}
+
+export interface UpdateOrderCheckoutPayload {
+  recipientName: string;
+  recipientPhone: string;
+  streetAddress: string;
+  province?: string;
+  district?: string;
+  ward?: string;
+  deliveryNote?: string;
+  voucherCode?: string;
+  items?: CreateOrderReservationPayload['items'];
 }
 
 export interface InitiatePaymentResponseDto {
   transactionRef: string;
   provider: PaymentProvider;
   paymentUrl: string;
-  signature: string;
+  qrImageUrl: string;
+  amountVnd: number;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  transferContent: string;
   idempotencyKey: string;
   expiresAt: string;
+}
+
+export interface PaymentStatusDto {
+  orderCode: string;
+  transactionRef: string;
+  provider: PaymentProvider;
+  amountVnd: number;
+  status: 'INITIATED' | 'PROCESSING' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
+  processedAt?: string | null;
 }
 
 export interface PublicSettingsDto {
@@ -476,6 +504,22 @@ export const adminApi = {
     return data;
   },
 
+  getOrderByCodeApi: async (orderCode: string): Promise<ApiResponse<Order>> => {
+    const { data } = await axiosClient.get<ApiResponse<Order>>(`/orders/${orderCode}`);
+    return data;
+  },
+
+  updateOrderCheckoutApi: async (
+    orderCode: string,
+    payload: UpdateOrderCheckoutPayload
+  ): Promise<ApiResponse<Order>> => {
+    const { data } = await axiosClient.put<ApiResponse<Order>>(
+      `/orders/${orderCode}/checkout-details`,
+      payload
+    );
+    return data;
+  },
+
   cancelOrderApi: async (orderCode: string): Promise<ApiResponse<Order>> => {
     const { data } = await axiosClient.post<ApiResponse<Order>>(`/orders/${orderCode}/cancel`);
     return data;
@@ -505,17 +549,10 @@ export const adminApi = {
     return data;
   },
 
-  submitPaymentWebhookApi: async (payload: {
-    orderCode: string;
-    transactionRef: string;
-    providerTransactionNo?: string;
-    provider: PaymentProvider;
-    amountVnd: number;
-    idempotencyKey: string;
-    signature: string;
-    userId?: string;
-  }): Promise<ApiResponse<PaymentTransaction & { idempotentReplay?: boolean }>> => {
-    const { data } = await axiosClient.post('/payments/webhook', payload);
+  getPaymentStatusApi: async (orderCode: string): Promise<ApiResponse<PaymentStatusDto>> => {
+    const { data } = await axiosClient.get<ApiResponse<PaymentStatusDto>>(
+      `/payments/status/${orderCode}`
+    );
     return data;
   },
 };
