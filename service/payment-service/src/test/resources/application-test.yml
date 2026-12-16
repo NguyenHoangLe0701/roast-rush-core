@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:roast_rush_payment_test_db;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+
+app:
+  payment:
+    vnpay-hmac-secret: roastrush_vnpay_test_verification_passphrase_2026
+    momo-hmac-secret: roastrush_momo_test_verification_passphrase_2026
+
