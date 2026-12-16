@@ -1,0 +1,45 @@
+groups:
+  - name: roastrush-alerts
+    rules:
+      - alert: RoastRushServiceDown
+        expr: up{job="roastrush-services"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Microservice {{ $labels.instance }} ngung phan hoi"
+          description: "Instance {{ $labels.instance }} khong scrape duoc /actuator/prometheus trong hon 1 phut."
+
+      - alert: RoastRushHigh5xxRate
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[2m]))
+            /
+            clamp_min(sum by (application) (rate(http_server_requests_seconds_count[2m])), 0.001)
+          ) > 0.02
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ty le loi 5xx cao tren {{ $labels.application }}"
+          description: "Service {{ $labels.application }} dang co ty le loi 5xx vuot nguong 2% trong 2 phut."
+
+      - alert: RoastRushHighP95Latency
+        expr: |
+          histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket[3m]))) > 0.8
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Do tre p95 cao tren {{ $labels.application }}"
+          description: "Do tre p95 cua {{ $labels.application }} vuot 800ms trong 3 phut lien tuc."
+
+      - alert: RoastRushHikariPoolExhausted
+        expr: hikaricp_connections_pending > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HikariCP connection pool bi nghen tren {{ $labels.application }}"
+          description: "So luong ket noi DB dang cho tren {{ $labels.application }} vuot 5."
+
