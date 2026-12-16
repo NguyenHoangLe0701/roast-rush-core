@@ -15,6 +15,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "vouchers")
 @Getter
@@ -40,5 +42,25 @@ public class VoucherEntity extends BaseEntity {
 
     @Column(name = "min_order_vnd", nullable = false)
     private long minOrderVnd;
+
+    @Column(name = "max_discount_vnd")
+    private Long maxDiscountVnd;
+
+    @Column(name = "usage_limit")
+    private Integer usageLimit;
+
+    @Column(name = "used_count", nullable = false)
+    @Builder.Default
+    private int usedCount = 0;
+
+    @Column(name = "starts_at")
+    private Instant startsAt;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    @Column(name = "active", nullable = false)
+    @Builder.Default
+    private boolean active = true;
 }
 

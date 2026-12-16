@@ -9,6 +9,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -29,5 +31,11 @@ public class CreateVoucherRequest {
 
     @Min(0)
     private long minOrderVnd;
+
+    private Long maxDiscountVnd;
+    private Integer usageLimit;
+    private Instant startsAt;
+    private Instant expiresAt;
+    private Boolean active;
 }
 
