@@ -61,6 +61,15 @@ export interface UpsertUserAddressPayload {
   defaultAddress?: boolean;
 }
 
+export interface UserSessionDto {
+  id: string;
+  userAgent: string;
+  ipAddress: string;
+  rememberMe: boolean;
+  createdAt?: string | null;
+  expiresAt?: string | null;
+}
+
 export const authApi = {
   loginApi: async (payload: LoginPayload): Promise<ApiResponse<AuthResponseDto>> => {
     const { data } = await axiosClient.post<ApiResponse<AuthResponseDto>>('/auth/login', payload);
@@ -153,6 +162,16 @@ export const authApi = {
     const { data } = await axiosClient.delete<ApiResponse<UserAddress[]>>(
       `/users/addresses/${addressId}`
     );
+    return data;
+  },
+
+  getSessionsApi: async (): Promise<ApiResponse<UserSessionDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<UserSessionDto[]>>('/users/sessions');
+    return data;
+  },
+
+  revokeSessionApi: async (sessionId: string): Promise<ApiResponse<void>> => {
+    const { data } = await axiosClient.delete<ApiResponse<void>>(`/users/sessions/${sessionId}`);
     return data;
   },
 };

@@ -1,5 +1,6 @@
 package com.roastrush.auth.application.service;
 
+import com.roastrush.common.util.PiiMaskingUtil;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -52,7 +53,8 @@ public class EmailNotificationService {
 
         if (!deliverHtml(toEmail, subject, html)) {
             if (!environment.acceptsProfiles(Profiles.of("prod"))) {
-                log.info("[DEV MAIL FALLBACK] Password reset OTP for email={}", toEmail);
+                log.info("[DEV MAIL FALLBACK] Password reset OTP prepared for email={}",
+                        PiiMaskingUtil.maskEmail(toEmail));
             }
         }
     }
@@ -119,7 +121,7 @@ public class EmailNotificationService {
             mailSender.send(message);
             return true;
         } catch (MessagingException | RuntimeException ex) {
-            log.warn("Failed to send SMTP email to {}: {}", toEmail, ex.getMessage());
+            log.warn("Failed to send SMTP email to {}: {}", PiiMaskingUtil.maskEmail(toEmail), ex.getMessage());
             return false;
         }
     }

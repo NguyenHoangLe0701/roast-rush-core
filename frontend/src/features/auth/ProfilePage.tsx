@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   Award,
@@ -10,6 +10,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Monitor,
   Package,
   Phone,
   Plus,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 import { UserAddress } from '../../types/domain.types';
-import { authApi } from './api/auth.api';
+import { authApi, UserSessionDto } from './api/auth.api';
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -57,6 +58,41 @@ export const ProfilePage: React.FC = () => {
   const [addrStreet, setAddrStreet] = useState('');
   const [addrIsDefault, setAddrIsDefault] = useState(true);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
+
+  // Active Sessions state
+  const [sessions, setSessions] = useState<UserSessionDto[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+
+  const loadSessions = async () => {
+    if (!currentUser) return;
+    setIsLoadingSessions(true);
+    try {
+      const res = await authApi.getSessionsApi();
+      if (res.success && Array.isArray(res.data)) {
+        setSessions(res.data);
+      }
+    } catch {
+      // Keep current session list
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      void loadSessions();
+    }
+  }, [currentUser?.id]);
+
+  const handleRevokeSession = async (sessionId: string) => {
+    try {
+      await authApi.revokeSessionApi(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      showToast('warn', 'Đã thu hồi phiên đăng nhập của thiết bị.');
+    } catch {
+      showToast('error', 'Không thể thu hồi phiên đăng nhập.');
+    }
+  };
 
   const openNewAddressForm = () => {
     setEditingAddressId(null);
@@ -639,6 +675,53 @@ export const ProfilePage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Active Sessions Security Card */}
+          <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <Monitor className="w-4 h-4 text-amber-800" />
+                  <span>Phiên đăng nhập đang hoạt động ({sessions.length})</span>
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Kiểm soát các thiết bị đang giữ Refresh Token và thu hồi từ xa nếu nghi ngờ bất thường
+                </p>
+              </div>
+            </div>
+
+            {isLoadingSessions ? (
+              <div className="py-6 text-center text-xs text-stone-400">Đang tải danh sách thiết bị...</div>
+            ) : sessions.length === 0 ? (
+              <div className="py-5 text-center text-xs text-stone-400 border border-dashed border-stone-200 rounded-xl">
+                Chưa ghi nhận phiên đăng nhập nào đang mở.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {sessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-bold text-stone-900 truncate">{s.userAgent}</div>
+                      <div className="text-[11px] text-stone-500">
+                        IP: <strong className="font-mono text-stone-700">{s.ipAddress}</strong>
+                        {s.createdAt && ` • Đăng nhập: ${new Date(s.createdAt).toLocaleString('vi-VN')}`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeSession(s.id)}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold shrink-0 transition"
+                    >
+                      Thu hồi phiên
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

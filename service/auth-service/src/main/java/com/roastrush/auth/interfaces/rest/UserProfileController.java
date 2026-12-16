@@ -3,16 +3,22 @@ package com.roastrush.auth.interfaces.rest;
 import com.roastrush.auth.application.dto.ChangePasswordRequest;
 import com.roastrush.auth.application.dto.UpdateProfileRequest;
 import com.roastrush.auth.application.dto.UserProfileDto;
+import com.roastrush.auth.application.dto.UserSessionDto;
 import com.roastrush.auth.application.service.AuthApplicationService;
 import com.roastrush.common.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -37,6 +43,20 @@ public class UserProfileController {
     ) {
         authApplicationService.changePassword(authentication.getName(), request);
         return ResponseEntity.ok(ApiResponse.ok("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.", null));
+    }
+
+    @GetMapping("/sessions")
+    public ResponseEntity<ApiResponse<List<UserSessionDto>>> listSessions(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.ok(authApplicationService.listActiveSessions(authentication.getName())));
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    public ResponseEntity<ApiResponse<Void>> revokeSession(
+            Authentication authentication,
+            @PathVariable String sessionId
+    ) {
+        authApplicationService.revokeSession(authentication.getName(), sessionId);
+        return ResponseEntity.ok(ApiResponse.ok("Đã thu hồi phiên đăng nhập trên thiết bị.", null));
     }
 }
 

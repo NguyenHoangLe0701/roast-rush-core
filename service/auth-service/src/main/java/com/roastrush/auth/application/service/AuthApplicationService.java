@@ -28,6 +28,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -52,6 +53,11 @@ public class AuthApplicationService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
+        return register(request, null, null);
+    }
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request, String userAgent, String ipAddress) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new AppException(AuthErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
@@ -77,11 +83,16 @@ public class AuthApplicationService {
                 .build();
 
         UserEntity saved = userRepository.save(entity);
-        return issueTokenPair(saved, true);
+        return issueTokenPair(saved, true, userAgent, ipAddress);
     }
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
+        return login(request, null, null);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request, String userAgent, String ipAddress) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
         UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_INVALID_CREDENTIALS));
@@ -94,11 +105,16 @@ public class AuthApplicationService {
             throw new AppException(AuthErrorCode.AUTH_ACCOUNT_LOCKED);
         }
 
-        return issueTokenPair(user, request.isRememberMe());
+        return issueTokenPair(user, request.isRememberMe(), userAgent, ipAddress);
     }
 
     @Transactional
     public AuthResponse refresh(RefreshTokenRequest request) {
+        return refresh(request, null, null);
+    }
+
+    @Transactional
+    public AuthResponse refresh(RefreshTokenRequest request, String userAgent, String ipAddress) {
         String hash = sha256(request.getRefreshToken().trim());
         RefreshTokenEntity stored = refreshTokenRepository.findByTokenHash(hash)
                 .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID));
@@ -117,7 +133,29 @@ public class AuthApplicationService {
 
         stored.setRevoked(true);
         refreshTokenRepository.save(stored);
-        return issueTokenPair(user, stored.isRememberMe());
+        return issueTokenPair(user, stored.isRememberMe(), userAgent, ipAddress);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserSessionDto> listActiveSessions(String email) {
+        UserEntity user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+        return refreshTokenRepository
+                .findByUserIdAndRevokedFalseAndExpiresAtAfterOrderByCreatedAtDesc(user.getId(), Instant.now())
+                .stream()
+                .map(UserSessionDto::from)
+                .toList();
+    }
+
+    @Transactional
+    public void revokeSession(String email, String sessionId) {
+        UserEntity user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+        RefreshTokenEntity session = refreshTokenRepository.findByIdAndUserId(sessionId, user.getId())
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID,
+                        "Không tìm thấy phiên đăng nhập cần thu hồi."));
+        session.setRevoked(true);
+        refreshTokenRepository.save(session);
     }
 
     @Transactional
@@ -220,10 +258,16 @@ public class AuthApplicationService {
         passwordResetOtpRepository.save(otpEntity);
     }
 
-    private AuthResponse issueTokenPair(UserEntity user, boolean rememberMe) {
+    private AuthResponse issueTokenPair(UserEntity user, boolean rememberMe, String userAgent, String ipAddress) {
         String accessToken = jwtTokenProvider.generateToken(user);
         String rawRefreshToken = "rr-rt-" + UUID.randomUUID() + "-" + UUID.randomUUID().toString().substring(0, 8);
         long ttlMs = rememberMe ? refreshRememberExpirationMs : refreshExpirationMs;
+        String safeAgent = StringUtils.hasText(userAgent)
+                ? userAgent.substring(0, Math.min(280, userAgent.length()))
+                : null;
+        String safeIp = StringUtils.hasText(ipAddress)
+                ? ipAddress.substring(0, Math.min(60, ipAddress.length()))
+                : null;
 
         refreshTokenRepository.save(RefreshTokenEntity.builder()
                 .id("rt-" + UUID.randomUUID().toString().substring(0, 8))
@@ -232,6 +276,8 @@ public class AuthApplicationService {
                 .expiresAt(Instant.now().plusMillis(ttlMs))
                 .revoked(false)
                 .rememberMe(rememberMe)
+                .userAgent(safeAgent)
+                .ipAddress(safeIp)
                 .build());
 
         return AuthResponse.builder()

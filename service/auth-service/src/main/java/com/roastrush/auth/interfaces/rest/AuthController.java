@@ -3,10 +3,12 @@ package com.roastrush.auth.interfaces.rest;
 import com.roastrush.auth.application.dto.*;
 import com.roastrush.auth.application.service.AuthApplicationService;
 import com.roastrush.common.dto.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,20 +23,41 @@ public class AuthController {
     private final AuthApplicationService authApplicationService;
 
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        AuthResponse response = authApplicationService.register(request);
+    public ResponseEntity<ApiResponse<AuthResponse>> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthResponse response = authApplicationService.register(
+                request,
+                servletRequest.getHeader("User-Agent"),
+                extractClientIp(servletRequest)
+        );
         return ResponseEntity.ok(ApiResponse.ok("Đăng ký tài khoản thành công.", response));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authApplicationService.login(request);
+    public ResponseEntity<ApiResponse<AuthResponse>> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthResponse response = authApplicationService.login(
+                request,
+                servletRequest.getHeader("User-Agent"),
+                extractClientIp(servletRequest)
+        );
         return ResponseEntity.ok(ApiResponse.ok("Đăng nhập thành công.", response));
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
-        AuthResponse response = authApplicationService.refresh(request);
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(
+            @Valid @RequestBody RefreshTokenRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthResponse response = authApplicationService.refresh(
+                request,
+                servletRequest.getHeader("User-Agent"),
+                extractClientIp(servletRequest)
+        );
         return ResponseEntity.ok(ApiResponse.ok("Làm mới phiên đăng nhập thành công.", response));
     }
 
@@ -68,6 +91,14 @@ public class AuthController {
     public ResponseEntity<ApiResponse<UserProfileDto>> me(Authentication authentication) {
         UserProfileDto profile = authApplicationService.getCurrentUserProfile(authentication.getName());
         return ResponseEntity.ok(ApiResponse.ok(profile));
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (StringUtils.hasText(forwarded)) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }
 

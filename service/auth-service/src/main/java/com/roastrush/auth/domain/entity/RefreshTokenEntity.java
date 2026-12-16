@@ -43,5 +43,11 @@ public class RefreshTokenEntity extends BaseEntity {
     @Column(name = "remember_me", nullable = false)
     @Builder.Default
     private boolean rememberMe = true;
+
+    @Column(name = "user_agent", length = 300)
+    private String userAgent;
+
+    @Column(name = "ip_address", length = 64)
+    private String ipAddress;
 }
 
