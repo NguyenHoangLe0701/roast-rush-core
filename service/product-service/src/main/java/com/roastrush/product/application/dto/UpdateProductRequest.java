@@ -27,6 +27,7 @@ public class UpdateProductRequest {
     private Integer availableStock;
     private Boolean active;
     private String shortDescription;
+    private String thumbnailUrl;
     private List<String> tastingNotes;
 }
 

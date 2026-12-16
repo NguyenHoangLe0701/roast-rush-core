@@ -1,6 +1,7 @@
 package com.roastrush.product.application.dto;
 
 import com.roastrush.product.domain.entity.ProductEntity;
+import com.roastrush.product.domain.entity.ProductSkuEntity;
 import com.roastrush.product.domain.model.ProcessMethod;
 import com.roastrush.product.domain.model.RoastLevel;
 import lombok.AllArgsConstructor;
@@ -67,6 +68,10 @@ public class ProductDto {
     }
 
     public static ProductDto from(ProductEntity entity) {
+        return from(entity, List.of());
+    }
+
+    public static ProductDto from(ProductEntity entity, List<ProductSkuEntity> skuEntities) {
         List<String> notes = entity.getTastingNotesCsv() == null || entity.getTastingNotesCsv().isBlank()
                 ? List.of("Jasmine", "Honey")
                 : Arrays.stream(entity.getTastingNotesCsv().split(","))
@@ -76,6 +81,32 @@ public class ProductDto {
 
         String createdIso = entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : Instant.now().toString();
         String updatedIso = entity.getUpdatedAt() != null ? entity.getUpdatedAt().toString() : Instant.now().toString();
+
+        List<ProductSkuDto> skus = (skuEntities != null && !skuEntities.isEmpty())
+                ? skuEntities.stream()
+                        .map(sku -> ProductSkuDto.builder()
+                                .id(sku.getId())
+                                .productId(sku.getProductId())
+                                .skuCode(sku.getSkuCode())
+                                .weightGrams(sku.getWeightGrams())
+                                .grindOption(sku.getGrindOption())
+                                .basePriceVnd(sku.getBasePriceVnd())
+                                .availableStock(sku.getAvailableStock())
+                                .reservedStock(sku.getReservedStock())
+                                .version(sku.getVersion() != null ? sku.getVersion() : 0L)
+                                .build())
+                        .toList()
+                : List.of(ProductSkuDto.builder()
+                        .id("sku-" + entity.getId())
+                        .productId(entity.getId())
+                        .skuCode(entity.getSkuCode())
+                        .weightGrams(entity.getWeightGrams())
+                        .grindOption("WHOLE_BEAN")
+                        .basePriceVnd(entity.getBasePriceVnd())
+                        .availableStock(entity.getAvailableStock())
+                        .reservedStock(0)
+                        .version(entity.getVersion() != null ? entity.getVersion() : 0L)
+                        .build());
 
         return ProductDto.builder()
                 .id(entity.getId())
@@ -96,17 +127,7 @@ public class ProductDto {
                         .tastingNotes(notes)
                         .roastDate(createdIso)
                         .build())
-                .skus(List.of(ProductSkuDto.builder()
-                        .id("sku-" + entity.getId())
-                        .productId(entity.getId())
-                        .skuCode(entity.getSkuCode())
-                        .weightGrams(entity.getWeightGrams())
-                        .grindOption("WHOLE_BEAN")
-                        .basePriceVnd(entity.getBasePriceVnd())
-                        .availableStock(entity.getAvailableStock())
-                        .reservedStock(0)
-                        .version(entity.getVersion() != null ? entity.getVersion() : 0L)
-                        .build()))
+                .skus(skus)
                 .active(entity.isActive())
                 .createdAt(createdIso)
                 .updatedAt(updatedIso)
