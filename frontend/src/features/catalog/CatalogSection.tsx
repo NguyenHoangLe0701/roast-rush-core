@@ -1,9 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Coffee, Eye, Filter, Flame, Heart, Mountain, ShoppingBag } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
 import { GrindOption, ProcessMethod, Product, RoastLevel } from '../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
+import { PaginationBar } from '../../components/common/PaginationBar';
+
+type PriceRangeFilter = 'ALL' | 'UNDER_500K' | '500K_TO_1M' | 'OVER_1M';
+
+const PRICE_RANGE_OPTIONS: DropdownOption<PriceRangeFilter>[] = [
+  { value: 'ALL', label: 'Khoảng giá: Tất cả' },
+  { value: 'UNDER_500K', label: 'Dưới 500.000₫' },
+  { value: '500K_TO_1M', label: '500.000₫ – 1.000.000₫' },
+  { value: 'OVER_1M', label: 'Trên 1.000.000₫' },
+];
 
 export const GRIND_DROPDOWN_OPTIONS: DropdownOption<GrindOption>[] = [
   {
@@ -65,10 +75,12 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
     toggleWishlist,
   } = useRoastRush();
 
-  const sku = product.skus[0];
+  const sku = product.skus.find((s) => s.availableStock > 0) || product.skus[0];
   const meta = product.coffeeMetadata;
   const currentGrind = selectedGrind[product.id] || GrindOption.WHOLE_BEAN;
   const isWishlisted = wishlistIds.includes(product.id);
+  const totalAvailableStock = product.skus.reduce((sum, s) => sum + s.availableStock, 0);
+  const isOutOfStock = totalAvailableStock <= 0 || product.active === false;
 
   return (
     <div className="rounded-2xl bg-white border border-stone-200/90 hover:border-amber-800/50 hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
@@ -175,7 +187,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             {formatVnd(sku.basePriceVnd)}
           </span>
           <span className="text-xs text-stone-500 font-medium">
-            Túi {sku.weightGrams}g • Rang mới mỗi tuần
+            Túi {sku.weightGrams}g{product.skus.length > 1 ? ` (${product.skus.length} biến thể)` : ''}
           </span>
         </div>
 
@@ -193,11 +205,12 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 
           <button
             type="button"
-            onClick={() => addCatalogProductToCart(product)}
-            className="col-span-7 h-10 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition shadow-sm"
+            disabled={isOutOfStock}
+            onClick={() => addCatalogProductToCart(product, 1, sku.weightGrams, sku)}
+            className="col-span-7 h-10 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition shadow-sm"
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span>Thêm vào giỏ</span>
+            <span>{isOutOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}</span>
           </button>
         </div>
       </div>
@@ -210,7 +223,11 @@ export const CatalogSection: React.FC = () => {
   const [selectedOrigin, setSelectedOrigin] = useState<string>('ALL');
   const [selectedRoast, setSelectedRoast] = useState<'ALL' | RoastLevel>('ALL');
   const [selectedProcess, setSelectedProcess] = useState<'ALL' | ProcessMethod>('ALL');
+  const [priceRange, setPriceRange] = useState<PriceRangeFilter>('ALL');
+  const [onlyInStock, setOnlyInStock] = useState(false);
   const [sortBy, setSortBy] = useState<'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'SCA_DESC'>('DEFAULT');
+  const [page, setPage] = useState(0);
+  const catalogPageSize = 6;
 
   const activeProducts = useMemo(() => products.filter((p) => p.active !== false), [products]);
 
@@ -218,6 +235,10 @@ export const CatalogSection: React.FC = () => {
     () => ['ALL', ...Array.from(new Set(activeProducts.map((p) => p.coffeeMetadata.originCountry)))],
     [activeProducts]
   );
+
+  useEffect(() => {
+    setPage(0);
+  }, [searchQuery, selectedOrigin, selectedRoast, selectedProcess, priceRange, onlyInStock, sortBy]);
 
   const filteredProducts = useMemo(() => {
     const list = activeProducts.filter((p) => {
@@ -229,7 +250,15 @@ export const CatalogSection: React.FC = () => {
       const matchOrigin = selectedOrigin === 'ALL' || p.coffeeMetadata.originCountry === selectedOrigin;
       const matchRoast = selectedRoast === 'ALL' || p.coffeeMetadata.roastLevel === selectedRoast;
       const matchProcess = selectedProcess === 'ALL' || p.coffeeMetadata.processMethod === selectedProcess;
-      return matchQuery && matchOrigin && matchRoast && matchProcess;
+      const basePrice = p.skus[0]?.basePriceVnd ?? 0;
+      const matchPrice =
+        priceRange === 'ALL' ||
+        (priceRange === 'UNDER_500K' && basePrice < 500000) ||
+        (priceRange === '500K_TO_1M' && basePrice >= 500000 && basePrice <= 1000000) ||
+        (priceRange === 'OVER_1M' && basePrice > 1000000);
+      const totalStock = p.skus.reduce((s, item) => s + item.availableStock, 0);
+      const matchStock = !onlyInStock || totalStock > 0;
+      return matchQuery && matchOrigin && matchRoast && matchProcess && matchPrice && matchStock;
     });
 
     if (sortBy === 'PRICE_ASC') {
@@ -242,7 +271,12 @@ export const CatalogSection: React.FC = () => {
       return [...list].sort((a, b) => b.coffeeMetadata.cuppingScore - a.coffeeMetadata.cuppingScore);
     }
     return list;
-  }, [activeProducts, searchQuery, selectedOrigin, selectedRoast, selectedProcess, sortBy]);
+  }, [activeProducts, searchQuery, selectedOrigin, selectedRoast, selectedProcess, priceRange, onlyInStock, sortBy]);
+
+  const pagedCatalogProducts = useMemo(() => {
+    const start = page * catalogPageSize;
+    return filteredProducts.slice(start, start + catalogPageSize);
+  }, [filteredProducts, page]);
 
   return (
     <section className="space-y-6">
@@ -254,11 +288,11 @@ export const CatalogSection: React.FC = () => {
           </div>
           <h2 className="text-2xl font-black text-stone-900">Bộ Sưu Tập Cà Phê Đặc Sản (SCA 85+)</h2>
           <p className="text-sm text-stone-500 mt-1">
-            Tuyển chọn hạt Arabica & Geisha chất lượng cao, rang mộc 100% và xay miễn phí theo dụng cụ pha của bạn.
+            Tuyển chọn hạt Arabica &amp; Geisha chất lượng cao, rang mộc 100% và xay miễn phí theo dụng cụ pha của bạn.
           </p>
         </div>
 
-        {/* Multi-Dimensional Filter Bar (Origin + Roast Level + Process + Sort - Task 1.2) */}
+        {/* Multi-Dimensional Filter Bar */}
         <div className="flex flex-wrap items-center gap-2">
           <CustomDropdown
             value={selectedRoast}
@@ -277,12 +311,32 @@ export const CatalogSection: React.FC = () => {
           />
 
           <CustomDropdown
+            value={priceRange}
+            options={PRICE_RANGE_OPTIONS}
+            onChange={(val) => setPriceRange(val)}
+            className="w-48"
+            buttonClassName="h-8 px-3 rounded-full text-xs font-semibold shadow-sm"
+          />
+
+          <CustomDropdown
             value={sortBy}
             options={SORT_DROPDOWN_OPTIONS}
             onChange={(val) => setSortBy(val)}
             className="w-44"
             buttonClassName="h-8 px-3 rounded-full text-xs font-semibold shadow-sm"
           />
+
+          <button
+            type="button"
+            onClick={() => setOnlyInStock((v) => !v)}
+            className={`h-8 px-3 rounded-full text-xs font-bold border transition ${
+              onlyInStock
+                ? 'bg-emerald-700 border-emerald-700 text-white'
+                : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            Chỉ hiện còn hàng
+          </button>
         </div>
       </div>
 
@@ -326,6 +380,8 @@ export const CatalogSection: React.FC = () => {
               setSelectedOrigin('ALL');
               setSelectedRoast('ALL');
               setSelectedProcess('ALL');
+              setPriceRange('ALL');
+              setOnlyInStock(false);
             }}
             className="px-4 py-2 rounded-full bg-amber-800 text-white text-xs font-bold"
           >
@@ -333,11 +389,21 @@ export const CatalogSection: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {pagedCatalogProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+          {filteredProducts.length > catalogPageSize && (
+            <PaginationBar
+              page={page}
+              size={catalogPageSize}
+              totalElements={filteredProducts.length}
+              onPageChange={setPage}
+            />
+          )}
+        </>
       )}
     </section>
   );
