@@ -16,6 +16,7 @@ import { AdminSettingsTab } from './tabs/AdminSettingsTab';
 
 export const AdminDashboardPage: React.FC = () => {
   const {
+    currentUser,
     adminActiveTab,
     setAdminActiveTab,
     products,
@@ -33,6 +34,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   const handleSyncData = async () => {
+    if (currentUser?.role !== 'ADMIN') return;
     setIsSyncing(true);
     const healthy = await checkBackendHealth();
     setIsBackendConnected(healthy);
@@ -45,8 +47,10 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   useEffect(() => {
-    handleSyncData();
-  }, []);
+    if (currentUser?.role === 'ADMIN') {
+      void handleSyncData();
+    }
+  }, [currentUser?.role]);
 
   // CSV Export Helper
   const handleExportOrdersCsv = () => {

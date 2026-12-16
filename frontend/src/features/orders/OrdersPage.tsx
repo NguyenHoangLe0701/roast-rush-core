@@ -33,17 +33,39 @@ const getStepIndex = (status: OrderStatus): number => {
 };
 
 export const OrdersPage: React.FC = () => {
-  const { orderHistory, setActivePage, cancelOrderByCustomer } = useRoastRush();
+  const { currentUser, orderHistory, setActivePage, cancelOrderByCustomer } = useRoastRush();
   const [orderSearch, setOrderSearch] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
-  const filtered = orderHistory.filter(
+  if (!currentUser) {
+    return (
+      <div className="max-w-xl mx-auto text-center py-16 space-y-4">
+        <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-800 flex items-center justify-center mx-auto">
+          <Package className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-stone-900">Đăng nhập để theo dõi đơn hàng</h2>
+        <p className="text-sm text-stone-500">
+          Vui lòng đăng nhập tài khoản RoastRush của bạn để xem lịch sử đơn hàng và trạng thái vận chuyển.
+        </p>
+        <button
+          onClick={() => setActivePage('LOGIN')}
+          className="px-6 py-2.5 rounded-full bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs transition"
+        >
+          Đăng nhập ngay
+        </button>
+      </div>
+    );
+  }
+
+  const myOrders = orderHistory.filter((o) => o.userId === currentUser.id);
+
+  const filtered = myOrders.filter(
     (o) =>
       o.orderCode.toLowerCase().includes(orderSearch.toLowerCase()) ||
       o.shippingAddress.recipientPhone.includes(orderSearch)
   );
 
-  if (orderHistory.length === 0) {
+  if (myOrders.length === 0) {
     return (
       <div className="max-w-xl mx-auto text-center py-16 space-y-4">
         <div className="w-16 h-16 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">

@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
-  RotateCcw,
   Save,
   Settings2,
   ShieldCheck,
@@ -13,14 +12,14 @@ import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../data/mockData';
 
 export const AdminSettingsTab: React.FC = () => {
-  const { systemSettings, updateSystemSettings, resetAdminDemoData } = useRoastRush();
+  const { systemSettings, updateSystemSettings } = useRoastRush();
 
   const [ttlMinutes, setTtlMinutes] = useState<number>(systemSettings.reservationTtlMinutes);
   const [freeShipThreshold, setFreeShipThreshold] = useState<number>(
     systemSettings.freeShippingThresholdVnd
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     setTtlMinutes(systemSettings.reservationTtlMinutes);
@@ -32,28 +31,25 @@ export const AdminSettingsTab: React.FC = () => {
     setTimeout(() => setSavedNotice(null), 4000);
   };
 
-  const handleSaveRules = (e: React.FormEvent) => {
+  const handleSaveRules = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     const safeTtl = Math.max(1, Math.min(60, Number(ttlMinutes) || 15));
     const safeThreshold = Math.max(0, Number(freeShipThreshold) || 0);
-    updateSystemSettings({
-      reservationTtlMinutes: safeTtl,
-      freeShippingThresholdVnd: safeThreshold,
-    });
-    showNotice(
-      `Đã lưu cấu hình: TTL giữ chỗ ${safeTtl} phút • Miễn phí vận chuyển từ ${formatVnd(safeThreshold)}.`
-    );
-  };
-
-  const handleResetDemo = () => {
-    if (!confirmReset) {
-      setConfirmReset(true);
-      setTimeout(() => setConfirmReset(false), 5000);
-      return;
+    setIsSaving(true);
+    try {
+      const ok = await updateSystemSettings({
+        reservationTtlMinutes: safeTtl,
+        freeShippingThresholdVnd: safeThreshold,
+      });
+      if (ok) {
+        showNotice(
+          `Đã lưu cấu hình: TTL giữ chỗ ${safeTtl} phút • Miễn phí vận chuyển từ ${formatVnd(safeThreshold)}.`
+        );
+      }
+    } finally {
+      setIsSaving(false);
     }
-    resetAdminDemoData();
-    setConfirmReset(false);
-    showNotice('Đã khôi phục toàn bộ dữ liệu mẫu mặc định (Khách hàng, Cấu hình & Kho Demo).');
   };
 
   return (
@@ -127,10 +123,11 @@ export const AdminSettingsTab: React.FC = () => {
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-amber-800 text-white text-xs font-bold transition-colors shadow-sm"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-amber-800 disabled:bg-stone-300 text-white text-xs font-bold transition-colors shadow-sm"
             >
               <Save className="w-4 h-4" />
-              Lưu cấu hình vận hành
+              {isSaving ? 'Đang lưu...' : 'Lưu cấu hình vận hành'}
             </button>
           </div>
         </form>
@@ -160,11 +157,10 @@ export const AdminSettingsTab: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  updateSystemSettings({ vnpayEnabled: !systemSettings.vnpayEnabled });
-                  showNotice(
-                    `Đã ${!systemSettings.vnpayEnabled ? 'bật' : 'tắt'} cổng thanh toán VNPay.`
-                  );
+                onClick={async () => {
+                  const next = !systemSettings.vnpayEnabled;
+                  const ok = await updateSystemSettings({ vnpayEnabled: next });
+                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} cổng thanh toán VNPay.`);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
                   systemSettings.vnpayEnabled
@@ -182,9 +178,7 @@ export const AdminSettingsTab: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  updateSystemSettings({ vnpayVerifyHmac: !systemSettings.vnpayVerifyHmac })
-                }
+                onClick={() => void updateSystemSettings({ vnpayVerifyHmac: !systemSettings.vnpayVerifyHmac })}
                 className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${
                   systemSettings.vnpayVerifyHmac
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -205,11 +199,10 @@ export const AdminSettingsTab: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  updateSystemSettings({ momoEnabled: !systemSettings.momoEnabled });
-                  showNotice(
-                    `Đã ${!systemSettings.momoEnabled ? 'bật' : 'tắt'} ví điện tử MoMo.`
-                  );
+                onClick={async () => {
+                  const next = !systemSettings.momoEnabled;
+                  const ok = await updateSystemSettings({ momoEnabled: next });
+                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} ví điện tử MoMo.`);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
                   systemSettings.momoEnabled
@@ -227,9 +220,7 @@ export const AdminSettingsTab: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  updateSystemSettings({ momoVerifyHmac: !systemSettings.momoVerifyHmac })
-                }
+                onClick={() => void updateSystemSettings({ momoVerifyHmac: !systemSettings.momoVerifyHmac })}
                 className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${
                   systemSettings.momoVerifyHmac
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -241,30 +232,6 @@ export const AdminSettingsTab: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Card 3: Demo Reset Zone */}
-      <div className="bg-white border border-rose-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h3 className="text-base font-bold text-stone-900">
-            Khôi phục Dữ liệu Mẫu Mặc định (Reset Demo Data)
-          </h3>
-          <p className="text-xs text-stone-500 mt-1">
-            Đưa danh sách 12 khách hàng CRM, cấu hình TTL/Vận chuyển và trạng thái cổng thanh toán về giá trị ban đầu trong LocalStorage.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleResetDemo}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
-            confirmReset
-              ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
-              : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
-          }`}
-        >
-          <RotateCcw className="w-4 h-4" />
-          {confirmReset ? 'Bấm lần nữa để xác nhận Reset' : 'Khôi phục dữ liệu mẫu mặc định'}
-        </button>
       </div>
     </div>
   );

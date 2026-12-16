@@ -1,43 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Clock, Flame, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../data/mockData';
 import { FlashSaleItem, ReservationStatus, StockReservation } from '../../../types/domain.types';
 import { CustomDropdown } from '../../../components/common/CustomDropdown';
 import { formatCountdown } from '../../../components/layout/ReservationHoldBanner';
+import { adminApi, BackendReservationDto } from '../api/admin.api';
 
 interface AdminFlashSaleTabProps {
   filteredFlashSaleItems: FlashSaleItem[];
 }
-
-const DEMO_HISTORY_RESERVATIONS: StockReservation[] = [
-  {
-    reservationId: 'res-hist-901',
-    orderCode: 'RR1118-8821',
-    userId: 'usr-demo-1',
-    skuId: 'sku-panama-geisha-250',
-    flashSaleItemId: 'fs-item-01',
-    quantity: 1,
-    status: ReservationStatus.CONFIRMED,
-    lockedPriceVnd: 890000,
-    reservedAt: new Date(Date.now() - 3600 * 1000 * 2).toISOString(),
-    expiresAt: new Date(Date.now() - 3600 * 1000 * 2 + 900 * 1000).toISOString(),
-    remainingSeconds: 0,
-  },
-  {
-    reservationId: 'res-hist-902',
-    orderCode: 'RR1118-6012',
-    userId: 'usr-demo-9',
-    skuId: 'sku-caudat-yellow-bourbon-250',
-    flashSaleItemId: 'fs-item-03',
-    quantity: 2,
-    status: ReservationStatus.EXPIRED,
-    lockedPriceVnd: 269000,
-    reservedAt: new Date(Date.now() - 3600 * 1000 * 4).toISOString(),
-    expiresAt: new Date(Date.now() - 3600 * 1000 * 4 + 900 * 1000).toISOString(),
-    remainingSeconds: 0,
-  },
-];
 
 export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   filteredFlashSaleItems,
@@ -58,6 +30,47 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   const [fsSalePrice, setFsSalePrice] = useState<string>('390000');
   const [fsAllocatedStock, setFsAllocatedStock] = useState<string>('40');
   const [fsMaxPerCustomer, setFsMaxPerCustomer] = useState<string>('2');
+  const [backendReservations, setBackendReservations] = useState<StockReservation[]>([]);
+  const [isLoadingRes, setIsLoadingRes] = useState(false);
+
+  const mapReservationDto = (r: BackendReservationDto): StockReservation => {
+    const remaining = Math.max(
+      0,
+      Math.floor((new Date(r.expiresAt).getTime() - Date.now()) / 1000)
+    );
+    const fsMatch = campaign.items.find((i) => i.id === r.flashSaleItemId || i.skuId === r.skuId);
+    return {
+      reservationId: r.id,
+      orderCode: r.orderCode,
+      userId: r.userId,
+      skuId: r.skuId,
+      flashSaleItemId: r.flashSaleItemId,
+      quantity: r.quantity,
+      status: (r.status as ReservationStatus) || ReservationStatus.HOLDING,
+      lockedPriceVnd: fsMatch?.salePriceVnd ?? 0,
+      reservedAt: r.createdAt || r.expiresAt,
+      expiresAt: r.expiresAt,
+      remainingSeconds: remaining,
+    };
+  };
+
+  const fetchActiveReservations = async () => {
+    setIsLoadingRes(true);
+    try {
+      const res = await adminApi.getActiveReservationsApi();
+      if (res.success && Array.isArray(res.data)) {
+        setBackendReservations(res.data.map(mapReservationDto));
+      }
+    } catch {
+      setBackendReservations([]);
+    } finally {
+      setIsLoadingRes(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchActiveReservations();
+  }, [campaign.items.length]);
 
   const handleAddFlashSaleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,13 +83,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     setShowAddFsModal(false);
   };
 
-  const reservationRows = useMemo(() => {
-    const list: StockReservation[] = [];
-    if (activeReservation) {
-      list.push(activeReservation);
-    }
-    return [...list, ...DEMO_HISTORY_RESERVATIONS];
-  }, [activeReservation]);
+  const reservationRows = backendReservations;
 
   return (
     <div className="space-y-6">
@@ -280,14 +287,23 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-bold">
-            <Flame className="w-3.5 h-3.5 text-red-600" />
-            <span>
-              {activeReservation && activeReservation.status === ReservationStatus.HOLDING
-                ? '1 phiên đang HOLDING'
-                : '0 phiên đang HOLDING'}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void fetchActiveReservations()}
+              disabled={isLoadingRes}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRes ? 'animate-spin' : ''}`} />
+              <span>Làm mới</span>
+            </button>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-bold">
+              <Flame className="w-3.5 h-3.5 text-red-600" />
+              <span>
+                {reservationRows.filter((r) => r.status === ReservationStatus.HOLDING).length} phiên đang HOLDING
+              </span>
             </span>
-          </span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -304,52 +320,72 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {reservationRows.map((res) => {
-                const isHolding = res.status === ReservationStatus.HOLDING;
-                const isConfirmed = res.status === ReservationStatus.CONFIRMED;
-                return (
-                  <tr key={res.reservationId} className="hover:bg-stone-50">
-                    <td className="py-3.5 font-mono text-stone-600">{res.reservationId}</td>
-                    <td className="py-3.5 font-mono font-bold text-stone-900">{res.orderCode}</td>
-                    <td className="py-3.5 text-stone-700">
-                      <span className="font-mono">{res.skuId}</span> (x{res.quantity})
-                    </td>
-                    <td className="py-3.5 font-bold text-stone-900">
-                      {formatVnd(res.lockedPriceVnd)}
-                    </td>
-                    <td className="py-3.5 font-mono font-bold text-amber-800">
-                      {isHolding ? formatCountdown(res.remainingSeconds) : '00:00'}
-                    </td>
-                    <td className="py-3.5">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                          isHolding
-                            ? 'bg-amber-50 text-amber-800 border-amber-200 animate-pulse'
-                            : isConfirmed
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}
-                      >
-                        {res.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {isHolding ? (
-                        <button
-                          type="button"
-                          onClick={manualReleaseReservation}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+              {reservationRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-stone-500">
+                    {isLoadingRes
+                      ? 'Đang tải danh sách phiên giữ chỗ từ order-service...'
+                      : 'Hiện không có phiên giữ chỗ Flash Sale nào đang hoạt động.'}
+                  </td>
+                </tr>
+              ) : (
+                reservationRows.map((res) => {
+                  const isHolding = res.status === ReservationStatus.HOLDING;
+                  const isConfirmed = res.status === ReservationStatus.CONFIRMED;
+                  return (
+                    <tr key={res.reservationId} className="hover:bg-stone-50">
+                      <td className="py-3.5 font-mono text-stone-600">{res.reservationId}</td>
+                      <td className="py-3.5 font-mono font-bold text-stone-900">{res.orderCode}</td>
+                      <td className="py-3.5 text-stone-700">
+                        <span className="font-mono">{res.skuId}</span> (x{res.quantity})
+                      </td>
+                      <td className="py-3.5 font-bold text-stone-900">
+                        {res.lockedPriceVnd > 0 ? formatVnd(res.lockedPriceVnd) : 'Theo đơn hàng'}
+                      </td>
+                      <td className="py-3.5 font-mono font-bold text-amber-800">
+                        {isHolding ? formatCountdown(res.remainingSeconds) : '00:00'}
+                      </td>
+                      <td className="py-3.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            isHolding
+                              ? 'bg-amber-50 text-amber-800 border-amber-200 animate-pulse'
+                              : isConfirmed
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Thu hồi giữ chỗ (Force Release)</span>
-                        </button>
-                      ) : (
-                        <span className="text-stone-400">Đã xử lý</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+                          {res.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        {isHolding ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await adminApi.forceReleaseReservationApi(res.reservationId);
+                                if (activeReservation?.reservationId === res.reservationId) {
+                                  manualReleaseReservation();
+                                }
+                                await fetchActiveReservations();
+                              } catch {
+                                // Handled silently if reservation already released
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Thu hồi giữ chỗ (Force Release)</span>
+                          </button>
+                        ) : (
+                          <span className="text-stone-400">Đã xử lý</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

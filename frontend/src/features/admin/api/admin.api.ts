@@ -128,6 +128,26 @@ export interface InitiatePaymentResponseDto {
   expiresAt: string;
 }
 
+export interface PublicSettingsDto {
+  reservationTtlMinutes: number;
+  freeShippingThresholdVnd: number;
+  vnpayEnabled: boolean;
+  momoEnabled: boolean;
+}
+
+export interface BackendReservationDto {
+  id: string;
+  reservationToken: string;
+  orderCode: string;
+  skuId: string;
+  flashSaleItemId?: string;
+  userId: string;
+  quantity: number;
+  status: string;
+  expiresAt: string;
+  createdAt?: string;
+}
+
 export interface AdminCustomerDto {
   id: string;
   name: string;
@@ -308,6 +328,20 @@ export const adminApi = {
     return data;
   },
 
+  getActiveReservationsApi: async (): Promise<ApiResponse<BackendReservationDto[]>> => {
+    const { data } = await axiosClient.get<ApiResponse<BackendReservationDto[]>>(
+      '/admin/reservations/active'
+    );
+    return data;
+  },
+
+  sweepExpiredReservationsApi: async (): Promise<ApiResponse<{ expiredCount: number }>> => {
+    const { data } = await axiosClient.post<ApiResponse<{ expiredCount: number }>>(
+      '/admin/reservations/sweep-expired'
+    );
+    return data;
+  },
+
   // 5. Payment & Webhook Audit
   getPaymentTransactionsApi: async (): Promise<ApiResponse<PageResponse<PaymentTransaction>>> => {
     const { data } = await axiosClient.get<ApiResponse<PageResponse<PaymentTransaction>>>(
@@ -390,6 +424,11 @@ export const adminApi = {
     const { data } = await axiosClient.get<ApiResponse<PaymentTransaction[]>>(
       '/admin/payments/transactions'
     );
+    return data;
+  },
+
+  getPublicSettingsApi: async (): Promise<ApiResponse<PublicSettingsDto>> => {
+    const { data } = await axiosClient.get<ApiResponse<PublicSettingsDto>>('/settings/public');
     return data;
   },
 

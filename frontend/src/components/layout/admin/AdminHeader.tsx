@@ -147,16 +147,16 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           className={`hidden xl:inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-bold transition shadow-sm shrink-0 ${
             isBackendConnected
               ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
-              : 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200 text-amber-900'
+              : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
           }`}
           title="Nhấn để kiểm tra & đồng bộ dữ liệu từ Spring Boot Backend API"
         >
           <span
             className={`w-2 h-2 rounded-full ${
-              isBackendConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+              isBackendConnected ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse'
             }`}
           />
-          <span>{isBackendConnected ? 'API Live' : 'Simulation'}</span>
+          <span>{isBackendConnected ? 'API Online' : 'Mất kết nối API'}</span>
           <span className="h-3 w-px bg-current opacity-20" />
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           <span>{isSyncing ? 'Đang đồng bộ' : 'Đồng bộ'}</span>

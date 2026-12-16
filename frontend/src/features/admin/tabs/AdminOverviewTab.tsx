@@ -22,52 +22,6 @@ interface AdminOverviewTabProps {
   onInspectOrder: (order: Order) => void;
 }
 
-const REVENUE_BY_RANGE: Record<
-  AnalyticsRange,
-  { totalLabel: string; bars: Array<{ day: string; amount: number; percent: number }> }
-> = {
-  TODAY: {
-    totalLabel: 'Hôm nay: 12.450.000 ₫',
-    bars: [
-      { day: '08h', amount: 1200000, percent: 25 },
-      { day: '10h', amount: 2800000, percent: 55 },
-      { day: '12h', amount: 1950000, percent: 40 },
-      { day: '14h', amount: 1500000, percent: 32 },
-      { day: '16h', amount: 2200000, percent: 45 },
-      { day: '18h', amount: 3400000, percent: 78 },
-      { day: '20h', amount: 4800000, percent: 96 },
-    ],
-  },
-  '7D': {
-    totalLabel: '7 ngày qua: 46.400.000 ₫',
-    bars: [
-      { day: 'T2', amount: 4200000, percent: 48 },
-      { day: 'T3', amount: 5800000, percent: 65 },
-      { day: 'T4', amount: 5100000, percent: 58 },
-      { day: 'T5', amount: 7400000, percent: 82 },
-      { day: 'T6', amount: 6900000, percent: 76 },
-      { day: 'T7', amount: 8900000, percent: 98 },
-      { day: 'CN', amount: 8100000, percent: 90 },
-    ],
-  },
-  '30D': {
-    totalLabel: '30 ngày qua: 184.200.000 ₫',
-    bars: [
-      { day: 'Tuần 1', amount: 36500000, percent: 62 },
-      { day: 'Tuần 2', amount: 44200000, percent: 78 },
-      { day: 'Tuần 3', amount: 51800000, percent: 92 },
-      { day: 'Tuần 4', amount: 51700000, percent: 90 },
-    ],
-  },
-};
-
-const ORIGIN_REVENUE_SHARES = [
-  { origin: 'Panama Boquete (Geisha SCA 91.5)', share: 45, amountVnd: 20880000, barColor: 'bg-amber-800' },
-  { origin: 'Ethiopia Sidama (Anaerobic 96h)', share: 30, amountVnd: 13920000, barColor: 'bg-amber-600' },
-  { origin: 'Colombia Cauca (Double Anaerobic)', share: 15, amountVnd: 6960000, barColor: 'bg-orange-500' },
-  { origin: 'Vietnam Cầu Đất (Yellow Bourbon)', share: 10, amountVnd: 4640000, barColor: 'bg-stone-600' },
-];
-
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   setActiveTab,
   filteredOrders,
@@ -76,19 +30,28 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const { campaign, products, orderHistory } = useRoastRush();
   const [range, setRange] = useState<AnalyticsRange>('7D');
   const [liveAnalytics, setLiveAnalytics] = useState<AdminAnalyticsOverview | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setAnalyticsLoading(true);
     adminApi
       .getAnalyticsOverview(range)
       .then((res) => {
         if (!cancelled && res.success && res.data) {
           setLiveAnalytics(res.data);
+        } else if (!cancelled) {
+          setLiveAnalytics(null);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setLiveAnalytics(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAnalyticsLoading(false);
         }
       });
     return () => {
@@ -96,11 +59,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     };
   }, [range, orderHistory.length]);
 
-  const fallbackChart = REVENUE_BY_RANGE[range];
   const chartData = useMemo(() => {
+    const rangePrefix =
+      range === 'TODAY' ? 'Hôm nay' : range === '30D' ? '30 ngày qua' : '7 ngày qua';
     if (liveAnalytics?.dailyRevenue && liveAnalytics.dailyRevenue.length > 0) {
-      const rangePrefix =
-        range === 'TODAY' ? 'Hôm nay' : range === '30D' ? '30 ngày qua' : '7 ngày qua';
       return {
         totalLabel: `${rangePrefix}: ${formatVnd(liveAnalytics.totalRevenueVnd)}`,
         bars: liveAnalytics.dailyRevenue.map((pt) => ({
@@ -110,8 +72,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         })),
       };
     }
-    return fallbackChart;
-  }, [liveAnalytics, range, fallbackChart]);
+    return {
+      totalLabel: analyticsLoading
+        ? `${rangePrefix}: Đang tải dữ liệu...`
+        : `${rangePrefix}: ${formatVnd(liveAnalytics?.totalRevenueVnd ?? 0)}`,
+      bars: [] as Array<{ day: string; amount: number; percent: number }>,
+    };
+  }, [liveAnalytics, range, analyticsLoading]);
 
   const originRows = useMemo(() => {
     const barColors = ['bg-amber-800', 'bg-amber-600', 'bg-orange-500', 'bg-stone-600'];
@@ -123,7 +90,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         barColor: barColors[idx % barColors.length],
       }));
     }
-    return ORIGIN_REVENUE_SHARES;
+    return [];
   }, [liveAnalytics]);
 
   const totalRevenue = useMemo(
@@ -165,7 +132,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           <div className="text-2xl font-extrabold text-stone-900">{formatVnd(totalRevenue)}</div>
           <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold mt-1.5">
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>+18.4% so với tuần trước</span>
+            <span>
+              {liveAnalytics
+                ? `Thống kê kỳ hiện tại: ${formatVnd(liveAnalytics.totalRevenueVnd)}`
+                : 'Tính từ các đơn hợp lệ trong hệ thống'}
+            </span>
           </div>
         </div>
 
@@ -183,7 +154,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             </div>
           </div>
           <div className="text-2xl font-extrabold text-stone-900">{orderHistory.length} đơn</div>
-          <p className="text-xs text-stone-500 mt-1.5">100% đã xác thực thanh toán</p>
+          <p className="text-xs text-stone-500 mt-1.5">
+            {orderHistory.filter((o) => o.status !== OrderStatus.PENDING_PAYMENT && o.status !== OrderStatus.CANCELLED && o.status !== OrderStatus.EXPIRED).length} đơn đã thanh toán
+          </p>
         </button>
 
         <button
@@ -258,20 +231,28 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
 
           <div className="h-48 flex items-end justify-between gap-3 pt-6 px-2 border-b border-stone-100 pb-2">
-            {chartData.bars.map((bar) => (
-              <div key={bar.day} className="flex-1 flex flex-col items-center gap-2 group">
-                <div className="text-[10px] font-bold text-stone-600 opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
-                  {(bar.amount / 1000000).toFixed(1)}M
-                </div>
-                <div className="w-full max-w-[44px] bg-stone-100 rounded-t-lg h-32 flex items-end overflow-hidden">
-                  <div
-                    className="w-full bg-gradient-to-t from-amber-800 to-amber-600 rounded-t-lg transition-all duration-500"
-                    style={{ height: `${bar.percent}%` }}
-                  />
-                </div>
-                <span className="text-xs font-bold text-stone-600">{bar.day}</span>
+            {chartData.bars.length === 0 ? (
+              <div className="w-full h-full flex items-center justify-center text-xs text-stone-400">
+                {analyticsLoading
+                  ? 'Đang tải biểu đồ doanh thu từ Backend...'
+                  : 'Chưa có dữ liệu doanh thu thực tế trong khoảng thời gian này.'}
               </div>
-            ))}
+            ) : (
+              chartData.bars.map((bar) => (
+                <div key={bar.day} className="flex-1 flex flex-col items-center gap-2 group">
+                  <div className="text-[10px] font-bold text-stone-600 opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+                    {(bar.amount / 1000000).toFixed(1)}M
+                  </div>
+                  <div className="w-full max-w-[44px] bg-stone-100 rounded-t-lg h-32 flex items-end overflow-hidden">
+                    <div
+                      className="w-full bg-gradient-to-t from-amber-800 to-amber-600 rounded-t-lg transition-all duration-500"
+                      style={{ height: `${bar.percent}%` }}
+                    />
+                  </div>
+                  <span className="text-xs font-bold text-stone-600">{bar.day}</span>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -292,22 +273,28 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
 
           <div className="space-y-3.5 pt-1">
-            {originRows.map((row) => (
-              <div key={row.origin} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-stone-800 truncate pr-2">{row.origin}</span>
-                  <span className="font-bold text-stone-900 shrink-0">
-                    {row.share}% ({formatVnd(row.amountVnd)})
-                  </span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${row.barColor}`}
-                    style={{ width: `${row.share}%` }}
-                  />
-                </div>
+            {originRows.length === 0 ? (
+              <div className="py-10 text-center text-xs text-stone-400">
+                Chưa có số liệu bán hàng theo vùng trồng.
               </div>
-            ))}
+            ) : (
+              originRows.map((row) => (
+                <div key={row.origin} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-stone-800 truncate pr-2">{row.origin}</span>
+                    <span className="font-bold text-stone-900 shrink-0">
+                      {row.share}% ({formatVnd(row.amountVnd)})
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${row.barColor}`}
+                      style={{ width: `${row.share}%` }}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

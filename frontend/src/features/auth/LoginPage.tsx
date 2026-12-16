@@ -8,25 +8,26 @@ import {
   EyeOff,
   Lock,
   Mail,
-  ShieldCheck,
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 
 export const LoginPage: React.FC = () => {
   const { loginUser, setActivePage } = useRoastRush();
-  const [email, setEmail] = useState('minhquan@roastrush.vn');
-  const [password, setPassword] = useState('12345678');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
-    loginUser(email.trim(), password);
-  };
-
-  const handleQuickAdminLogin = () => {
-    loginUser('admin@roastrush.vn', 'admin123456', true);
+    if (!email.trim() || !password.trim() || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await loginUser(email.trim(), password);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -195,35 +196,12 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-sm transition shadow-sm"
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm transition shadow-sm"
             >
-              Đăng nhập vào Cửa hàng
+              {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập vào Cửa hàng'}
             </button>
           </form>
-
-          {/* Quick Role Switcher for Demo / Admin Access */}
-          <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-amber-800" />
-                Dành cho Quản trị viên (Admin Portal)
-              </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-900">
-                1-Click Access
-              </span>
-            </div>
-            <p className="text-xs text-stone-500">
-              Truy cập trực tiếp vào bảng điều khiển **RoastRush Admin Dashboard** để quản lý sản phẩm, chiến dịch Flash
-              Sale và duyệt đơn hàng.
-            </p>
-            <button
-              type="button"
-              onClick={handleQuickAdminLogin}
-              className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition"
-            >
-              Đăng nhập nhanh với quyền Quản trị viên (Admin Dashboard) →
-            </button>
-          </div>
 
           <div className="text-center text-sm text-stone-600 pt-4 border-t border-stone-100">
             Bạn chưa có tài khoản?{' '}

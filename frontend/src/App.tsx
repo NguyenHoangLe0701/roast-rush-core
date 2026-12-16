@@ -14,7 +14,7 @@ import { AdminDashboardPage } from './features/admin/AdminDashboardPage';
 import { ToastContainer } from './components/common/ToastContainer';
 
 const AppRouter: React.FC = () => {
-  const { activePage } = useRoastRush();
+  const { activePage, currentUser } = useRoastRush();
 
   // 1. Standalone Full-Screen Pages (Tách biệt hoàn toàn không dùng chung Header/Footer bán hàng)
   if (activePage === 'LOGIN') {
@@ -36,6 +36,21 @@ const AppRouter: React.FC = () => {
   }
 
   if (activePage === 'ADMIN_DASHBOARD') {
+    if (!currentUser) {
+      return (
+        <>
+          <ToastContainer />
+          <LoginPage />
+        </>
+      );
+    }
+    if (currentUser.role !== 'ADMIN') {
+      return (
+        <MainLayout>
+          <HomeSection />
+        </MainLayout>
+      );
+    }
     return (
       <>
         <ToastContainer />

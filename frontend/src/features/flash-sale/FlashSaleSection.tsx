@@ -8,11 +8,15 @@ export const FlashSaleCard: React.FC<{ item: FlashSaleItem }> = ({ item }) => {
   const { rushFlashSaleItem } = useRoastRush();
 
   const soldCount = item.totalAllocatedStock - item.remainingStock;
-  const soldPercent = Math.min(100, Math.round((soldCount / item.totalAllocatedStock) * 100));
+  const soldPercent =
+    item.totalAllocatedStock > 0
+      ? Math.min(100, Math.round((soldCount / item.totalAllocatedStock) * 100))
+      : 0;
   const isSoldOut = item.remainingStock <= 0;
-  const discountPercent = Math.round(
-    ((item.originalPriceVnd - item.salePriceVnd) / item.originalPriceVnd) * 100
-  );
+  const discountPercent =
+    item.originalPriceVnd > 0
+      ? Math.round(((item.originalPriceVnd - item.salePriceVnd) / item.originalPriceVnd) * 100)
+      : 0;
 
   return (
     <div className="rounded-2xl bg-white border border-stone-200 hover:border-amber-700/40 hover:shadow-lg transition overflow-hidden flex flex-col justify-between group">
