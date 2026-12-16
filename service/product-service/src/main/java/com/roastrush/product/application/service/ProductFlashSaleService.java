@@ -492,18 +492,81 @@ public class ProductFlashSaleService {
 
     @Transactional(readOnly = true)
     public List<VoucherEntity> listVouchers() {
+        Instant now = Instant.now();
+        return voucherRepository.findAll().stream()
+                .filter(VoucherEntity::isActive)
+                .filter(v -> v.getStartsAt() == null || !now.isBefore(v.getStartsAt()))
+                .filter(v -> v.getExpiresAt() == null || !now.isAfter(v.getExpiresAt()))
+                .filter(v -> v.getUsageLimit() == null || v.getUsedCount() < v.getUsageLimit())
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<VoucherEntity> listAllVouchersAdmin() {
         return voucherRepository.findAll();
     }
 
     @Transactional
     public VoucherEntity createVoucher(CreateVoucherRequest req) {
+        if (req.getStartsAt() != null && req.getExpiresAt() != null
+                && !req.getExpiresAt().isAfter(req.getStartsAt())) {
+            throw new AppException(ProductErrorCode.CAMPAIGN_INVALID_TIME_RANGE,
+                    "Thời gian hết hạn Voucher phải sau thời gian bắt đầu.");
+        }
         VoucherEntity voucher = VoucherEntity.builder()
                 .code(req.getCode().trim().toUpperCase(Locale.ROOT))
                 .description(req.getDescription().trim())
                 .discountType(req.getDiscountType())
                 .discountValue(req.getDiscountValue())
                 .minOrderVnd(req.getMinOrderVnd())
+                .maxDiscountVnd(req.getMaxDiscountVnd() != null && req.getMaxDiscountVnd() > 0
+                        ? req.getMaxDiscountVnd()
+                        : null)
+                .usageLimit(req.getUsageLimit() != null && req.getUsageLimit() > 0
+                        ? req.getUsageLimit()
+                        : null)
+                .usedCount(0)
+                .startsAt(req.getStartsAt())
+                .expiresAt(req.getExpiresAt())
+                .active(req.getActive() == null || req.getActive())
                 .build();
+        return voucherRepository.save(voucher);
+    }
+
+    @Transactional
+    public VoucherEntity updateVoucher(String code, UpdateVoucherRequest req) {
+        String codeUpper = code.trim().toUpperCase(Locale.ROOT);
+        VoucherEntity voucher = voucherRepository.findById(codeUpper)
+                .orElseThrow(() -> new AppException(ProductErrorCode.VOUCHER_INVALID));
+        Instant nextStart = req.getStartsAt() != null ? req.getStartsAt() : voucher.getStartsAt();
+        Instant nextEnd = req.getExpiresAt() != null ? req.getExpiresAt() : voucher.getExpiresAt();
+        if (nextStart != null && nextEnd != null && !nextEnd.isAfter(nextStart)) {
+            throw new AppException(ProductErrorCode.CAMPAIGN_INVALID_TIME_RANGE,
+                    "Thời gian hết hạn Voucher phải sau thời gian bắt đầu.");
+        }
+        if (StringUtils.hasText(req.getDescription())) {
+            voucher.setDescription(req.getDescription().trim());
+        }
+        if (req.getDiscountType() != null) {
+            voucher.setDiscountType(req.getDiscountType());
+        }
+        if (req.getDiscountValue() != null) {
+            voucher.setDiscountValue(req.getDiscountValue());
+        }
+        if (req.getMinOrderVnd() != null) {
+            voucher.setMinOrderVnd(req.getMinOrderVnd());
+        }
+        voucher.setMaxDiscountVnd(req.getMaxDiscountVnd() != null && req.getMaxDiscountVnd() > 0
+                ? req.getMaxDiscountVnd()
+                : null);
+        voucher.setUsageLimit(req.getUsageLimit() != null && req.getUsageLimit() > 0
+                ? req.getUsageLimit()
+                : null);
+        voucher.setStartsAt(req.getStartsAt());
+        voucher.setExpiresAt(req.getExpiresAt());
+        if (req.getActive() != null) {
+            voucher.setActive(req.getActive());
+        }
         return voucherRepository.save(voucher);
     }
 
@@ -522,6 +585,23 @@ public class ProductFlashSaleService {
         VoucherEntity voucher = voucherRepository.findById(codeUpper)
                 .orElseThrow(() -> new AppException(ProductErrorCode.VOUCHER_INVALID));
 
+        Instant now = Instant.now();
+        if (!voucher.isActive()) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " hiện đang tạm ngưng.");
+        }
+        if (voucher.getStartsAt() != null && now.isBefore(voucher.getStartsAt())) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " chưa đến thời gian áp dụng.");
+        }
+        if (voucher.getExpiresAt() != null && now.isAfter(voucher.getExpiresAt())) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " đã hết hạn sử dụng.");
+        }
+        if (voucher.getUsageLimit() != null && voucher.getUsedCount() >= voucher.getUsageLimit()) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " đã hết lượt sử dụng.");
+        }
         if (request.getOrderSubtotalVnd() < voucher.getMinOrderVnd()) {
             throw new AppException(
                     ProductErrorCode.VOUCHER_INVALID,
@@ -529,9 +609,15 @@ public class ProductFlashSaleService {
             );
         }
 
-        long discount = voucher.getDiscountType() == VoucherDiscountType.PERCENT
-                ? Math.round(request.getOrderSubtotalVnd() * (voucher.getDiscountValue() / 100.0))
-                : voucher.getDiscountValue();
+        long discount;
+        if (voucher.getDiscountType() == VoucherDiscountType.PERCENT) {
+            long rawPercent = Math.round(request.getOrderSubtotalVnd() * (voucher.getDiscountValue() / 100.0));
+            discount = voucher.getMaxDiscountVnd() != null && voucher.getMaxDiscountVnd() > 0
+                    ? Math.min(rawPercent, voucher.getMaxDiscountVnd())
+                    : rawPercent;
+        } else {
+            discount = voucher.getDiscountValue();
+        }
 
         return ValidateVoucherResponse.builder()
                 .code(voucher.getCode())
@@ -539,6 +625,28 @@ public class ProductFlashSaleService {
                 .discountAmountVnd(discount)
                 .description(voucher.getDescription())
                 .build();
+    }
+
+    @Transactional
+    public void consumeVoucher(String code) {
+        if (!StringUtils.hasText(code)) {
+            return;
+        }
+        String codeUpper = code.trim().toUpperCase(Locale.ROOT);
+        VoucherEntity voucher = voucherRepository.findById(codeUpper)
+                .orElseThrow(() -> new AppException(ProductErrorCode.VOUCHER_INVALID));
+        Instant now = Instant.now();
+        if (!voucher.isActive()
+                || (voucher.getStartsAt() != null && now.isBefore(voucher.getStartsAt()))
+                || (voucher.getExpiresAt() != null && now.isAfter(voucher.getExpiresAt()))) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " đã hết hiệu lực.");
+        }
+        int updated = voucherRepository.incrementUsedCountAtomically(codeUpper);
+        if (updated == 0) {
+            throw new AppException(ProductErrorCode.VOUCHER_INVALID,
+                    "Mã giảm giá " + codeUpper + " đã hết lượt sử dụng.");
+        }
     }
 
     @Transactional(readOnly = true)

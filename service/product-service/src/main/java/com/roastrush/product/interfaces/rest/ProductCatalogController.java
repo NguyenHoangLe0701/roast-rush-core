@@ -365,14 +365,69 @@ public class ProductCatalogController {
         return ResponseEntity.ok(ApiResponse.ok(service.listVouchers()));
     }
 
+    @GetMapping("/admin/vouchers")
+    public ResponseEntity<ApiResponse<List<VoucherEntity>>> listAllVouchersAdmin() {
+        return ResponseEntity.ok(ApiResponse.ok(service.listAllVouchersAdmin()));
+    }
+
     @PostMapping("/admin/vouchers")
-    public ResponseEntity<ApiResponse<VoucherEntity>> createVoucher(@Valid @RequestBody CreateVoucherRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã tạo mã giảm giá mới.", service.createVoucher(request)));
+    public ResponseEntity<ApiResponse<VoucherEntity>> createVoucher(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @Valid @RequestBody CreateVoucherRequest request
+    ) {
+        VoucherEntity created = service.createVoucher(request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "VOUCHER_CREATED",
+                "VOUCHER",
+                created.getCode(),
+                "Phát hành Voucher " + created.getCode(),
+                null,
+                "type=" + created.getDiscountType() + ",value=" + created.getDiscountValue()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã tạo mã giảm giá mới.", created));
+    }
+
+    @PutMapping("/admin/vouchers/{code}")
+    public ResponseEntity<ApiResponse<VoucherEntity>> updateVoucher(
+            @PathVariable String code,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @Valid @RequestBody UpdateVoucherRequest request
+    ) {
+        VoucherEntity updated = service.updateVoucher(code, request);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "VOUCHER_UPDATED",
+                "VOUCHER",
+                updated.getCode(),
+                "Cập nhật Voucher " + updated.getCode(),
+                null,
+                "active=" + updated.isActive() + ",limit=" + updated.getUsageLimit()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật mã giảm giá.", updated));
     }
 
     @DeleteMapping("/admin/vouchers/{code}")
-    public ResponseEntity<ApiResponse<Void>> deleteVoucher(@PathVariable String code) {
+    public ResponseEntity<ApiResponse<Void>> deleteVoucher(
+            @PathVariable String code,
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail
+    ) {
         service.deleteVoucher(code);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "VOUCHER_DELETED",
+                "VOUCHER",
+                code.trim().toUpperCase(),
+                "Xóa Voucher " + code.trim().toUpperCase(),
+                null,
+                "deleted=true"
+        );
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa mã giảm giá.", null));
     }
 
@@ -381,6 +436,12 @@ public class ProductCatalogController {
             @Valid @RequestBody ValidateVoucherRequest request
     ) {
         return ResponseEntity.ok(ApiResponse.ok(service.validateVoucher(request)));
+    }
+
+    @PostMapping("/internal/vouchers/{code}/consume")
+    public ResponseEntity<ApiResponse<Void>> consumeVoucher(@PathVariable String code) {
+        service.consumeVoucher(code);
+        return ResponseEntity.ok(ApiResponse.ok("Đã ghi nhận lượt sử dụng Voucher.", null));
     }
 
     @PostMapping("/internal/pricing/quote")
