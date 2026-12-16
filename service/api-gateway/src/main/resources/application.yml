@@ -29,11 +29,11 @@ spring:
         - id: product-service-route
           uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/v1/products/**,/api/v1/flash-sales/**,/api/v1/vouchers/**,/api/v1/admin/products/**,/api/v1/admin/skus/**,/api/v1/admin/flash-sales/**,/api/v1/admin/vouchers/**
+            - Path=/api/v1/products/**,/api/v1/flash-sales/**,/api/v1/vouchers/**,/api/v1/newsletter/**,/api/v1/admin/products/**,/api/v1/admin/skus/**,/api/v1/admin/flash-sales/**,/api/v1/admin/vouchers/**,/api/v1/admin/newsletter/**,/api/v1/admin/reviews/**
         - id: order-service-route
           uri: ${ORDER_SERVICE_URL:http://localhost:8083}
           predicates:
-            - Path=/api/v1/orders/**,/api/v1/reservations/**,/api/v1/admin/orders/**,/api/v1/admin/reservations/**,/api/v1/admin/analytics/**,/api/v1/admin/audit-logs/**
+            - Path=/api/v1/orders/**,/api/v1/reservations/**,/api/v1/cart,/api/v1/cart/**,/api/v1/admin/orders/**,/api/v1/admin/reservations/**,/api/v1/admin/analytics/**,/api/v1/admin/audit-logs/**
         - id: payment-service-route
           uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
           predicates:

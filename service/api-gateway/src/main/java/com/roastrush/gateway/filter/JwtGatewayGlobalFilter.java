@@ -11,6 +11,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
@@ -83,10 +84,17 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
             }
         }
 
+        boolean isProtectedReviewPost = HttpMethod.POST.equals(exchange.getRequest().getMethod())
+                && path.startsWith("/api/v1/products/")
+                && path.endsWith("/reviews");
+
         if (path.equals("/api/v1/auth/me")
                 || path.equals("/api/v1/auth/logout")
                 || path.startsWith("/api/v1/users/")
-                || path.equals("/api/v1/orders/my")) {
+                || path.equals("/api/v1/orders/my")
+                || path.equals("/api/v1/cart")
+                || path.startsWith("/api/v1/cart/")
+                || isProtectedReviewPost) {
             if (userId == null) {
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return exchange.getResponse().setComplete();
