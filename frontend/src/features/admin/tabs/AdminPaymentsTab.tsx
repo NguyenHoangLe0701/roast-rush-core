@@ -13,7 +13,7 @@ import { formatVnd } from '../../../data/mockData';
 import { PaymentProvider, PaymentStatus, PaymentTransaction } from '../../../types/domain.types';
 import { PaginationBar } from '../../../components/common/PaginationBar';
 import { useDebounce } from '../../../hooks/useDebounce';
-import { adminApi } from '../api/admin.api';
+import { adminApi, SettlementOutboxDto } from '../api/admin.api';
 
 interface AdminPaymentsTabProps {
   searchKeyword: string;
@@ -59,6 +59,11 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
   const [reloadTick, setReloadTick] = useState(0);
   const debouncedKeyword = useDebounce(searchKeyword, 300);
 
+  // Outbox state
+  const [outboxFilter, setOutboxFilter] = useState<'ALL' | 'PENDING' | 'FAILED' | 'DELIVERED'>('ALL');
+  const [outboxEntries, setOutboxEntries] = useState<SettlementOutboxDto[]>([]);
+  const [retryingOutboxId, setRetryingOutboxId] = useState<string | null>(null);
+
   // Refund modal state
   const [refundTarget, setRefundTarget] = useState<PaymentTransaction | null>(null);
   const [refundReason, setRefundReason] = useState('');
@@ -99,6 +104,42 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
       cancelled = true;
     };
   }, [page, pageSize, debouncedKeyword, providerFilter, statusFilter, reloadTick]);
+
+  useEffect(() => {
+    let cancelled = false;
+    adminApi
+      .getOutboxEntriesApi(outboxFilter)
+      .then((res) => {
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setOutboxEntries(res.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setOutboxEntries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [outboxFilter, reloadTick]);
+
+  const handleRetryOutbox = async (entry: SettlementOutboxDto) => {
+    if (retryingOutboxId) return;
+    setRetryingOutboxId(entry.id);
+    try {
+      const res = await adminApi.retryOutboxEntryApi(entry.id);
+      if (res.success && res.data) {
+        showToast(
+          res.data.status === 'DELIVERED' ? 'success' : 'warn',
+          `Outbox #${entry.orderCode}: trạng thái hiện tại ${res.data.status}.`
+        );
+        setReloadTick((t) => t + 1);
+      }
+    } catch {
+      showToast('error', 'Không thể thử gửi lại Outbox lúc này.');
+    } finally {
+      setRetryingOutboxId(null);
+    }
+  };
 
   const handleCopyKey = (txId: string, key: string) => {
     navigator.clipboard?.writeText(key);
@@ -147,7 +188,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
               {[
                 { id: 'ALL', label: 'Tất cả cổng' },
                 { id: PaymentProvider.VNPAY, label: 'VNPay QR' },
+                { id: PaymentProvider.VIETQR, label: 'VietQR' },
                 { id: PaymentProvider.MOMO, label: 'Ví MoMo' },
+                { id: PaymentProvider.COD, label: 'COD' },
               ].map((p) => (
                 <button
                   type="button"
@@ -332,6 +375,104 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
             setPage(0);
           }}
         />
+      </div>
+
+      {/* Settlement Outbox Queue Monitor & Manual Retry */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-stone-900">
+              Hàng đợi Đồng bộ Thanh toán (Settlement Outbox)
+            </h3>
+            <p className="text-xs text-stone-500">
+              Theo dõi &amp; gửi lại (Retry) sự kiện đồng bộ đơn hàng PAID và cộng điểm thành viên
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['ALL', 'FAILED', 'PENDING', 'DELIVERED'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setOutboxFilter(st)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  outboxFilter === st
+                    ? 'bg-amber-800 text-white'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {st === 'ALL' ? 'Tất cả' : st}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto border border-stone-200 rounded-xl">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 uppercase text-[11px]">
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Mã đơn</th>
+                <th className="py-2.5 px-3 font-bold">Số tiền</th>
+                <th className="py-2.5 px-3 font-bold">Trạng thái</th>
+                <th className="py-2.5 px-3 font-bold">Số lần thử</th>
+                <th className="py-2.5 px-3 font-bold">Chi tiết lỗi</th>
+                <th className="py-2.5 px-3 font-bold text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {outboxEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-stone-400">
+                    Không có bản ghi Outbox nào trong trạng thái đã chọn.
+                  </td>
+                </tr>
+              ) : (
+                outboxEntries.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-stone-50/70">
+                    <td className="py-2.5 px-3 font-mono font-bold text-stone-900">
+                      {entry.orderCode}
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-stone-800">
+                      {formatVnd(entry.amountVnd)}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          entry.status === 'DELIVERED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : entry.status === 'FAILED'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {entry.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono">{entry.attempts}</td>
+                    <td className="py-2.5 px-3 text-stone-500 max-w-xs truncate">
+                      {entry.lastError || '—'}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      {entry.status !== 'DELIVERED' ? (
+                        <button
+                          type="button"
+                          disabled={retryingOutboxId === entry.id}
+                          onClick={() => void handleRetryOutbox(entry)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white text-[11px] font-bold"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>{retryingOutboxId === entry.id ? 'Đang gửi...' : 'Thử gửi lại'}</span>
+                        </button>
+                      ) : (
+                        <span className="text-emerald-700 font-semibold">Đã đồng bộ</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {refundTarget && (
