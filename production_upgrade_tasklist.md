@@ -35,8 +35,8 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **6** | **6.2** | Sổ địa chỉ giao hàng nhiều địa chỉ & Tra cứu đơn bằng Mã đơn + SĐT | `[x]` | `feat(checkout-crm): xây dựng sổ địa chỉ khách hàng và tra cứu đơn công khai` |
 | **7** | **7.1** | Nâng cấp Voucher (giới hạn lượt dùng, hạn sử dụng, mức giảm tối đa) | `[x]` | `feat(voucher): bổ sung hạn sử dụng, lượt dùng tối đa và quản lý bật tắt voucher` |
 | **7** | **7.2** | Xuất CSV phía Server, Thông báo Admin thật, Retry Outbox & Duyệt đánh giá | `[x]` | `feat(admin-tools): bổ sung xuất csv server, thông báo admin thật và kiểm duyệt` |
-| **8** | **8.1** | Xóa hẳn `mockData.ts`, Code-splitting Admin, trang 404 & Error Boundary | `[ ]` | `refactor(frontend-prod): xóa bỏ mockdata, tối ưu bundle và hoàn thiện xử lý lỗi` |
-| **8** | **8.2** | Docker volume lưu ảnh bền vững, kích hoạt Flyway prod & cấu hình CORS env | `[ ]` | `chore(infra): cấu hình volume lưu ảnh, kích hoạt flyway và cors cho production` |
+| **8** | **8.1** | Xóa hẳn `mockData.ts`, Code-splitting Admin, trang 404 & Error Boundary | `[x]` | `refactor(frontend-prod): xóa bỏ mockdata, tối ưu bundle và hoàn thiện xử lý lỗi` |
+| **8** | **8.2** | Docker volume lưu ảnh bền vững, kích hoạt Flyway prod & cấu hình CORS env | `[x]` | `chore(infra): cấu hình volume lưu ảnh, kích hoạt flyway và cors cho production` |
 | **9** | **9.1** | Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ) | `[ ]` | `feat(messaging): chuyển xử lý thanh toán và gửi email sang kafka event-driven` |
 | **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[ ]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
 | **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[ ]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
@@ -424,11 +424,13 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 8 — Dọn Dẹp Tàn Dư Mock & Chuẩn Hóa Hạ Tầng Production
 
-### - [ ] Task 8.1: Xóa hẳn `mockData.ts`, Tách Bundle Admin & Trang Lỗi
-- [ ] Tách `formatVnd` sang util riêng, xóa `mockData.ts`, lazy-load `AdminDashboardPage`, thêm trang 404 và Error Boundary.
+### - [x] Task 8.1: Xóa hẳn `mockData.ts`, Tách Bundle Admin & Trang Lỗi
+- [x] Tách `formatVnd` sang `frontend/src/utils/format.ts`, cập nhật toàn bộ 17 import và xóa hẳn `frontend/src/data/mockData.ts`.
+- [x] Lazy-load `AdminDashboardPage` bằng `React.lazy` + `Suspense`, bổ sung `ErrorBoundary.tsx` và trang `NotFoundPage.tsx` (route `/404` & fallback đường dẫn lạ).
 
-### - [ ] Task 8.2: Bền vững dữ liệu & Hạ tầng Deploy Production
-- [ ] Gắn Docker volume cho `uploads/products`, kích hoạt Flyway cho profile `mysql`/`prod`, và cấu hình `CORS_ALLOWED_ORIGINS` qua biến môi trường.
+### - [x] Task 8.2: Bền vững dữ liệu & Hạ tầng Deploy Production
+- [x] Gắn named Docker volume `product_uploads_data` cho `/app/uploads/products`, cấu hình `CORS_ALLOWED_ORIGINS` động trên `api-gateway` và `auth-service`.
+- [x] Tích hợp `flyway-core` + `flyway-mysql` và kích hoạt Flyway cho profile `mysql` với bảng lịch sử tách biệt cho từng microservice.
 
 ---
 
