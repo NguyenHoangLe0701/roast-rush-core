@@ -19,6 +19,7 @@ import java.util.UUID;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class MdcCorrelationFilter extends OncePerRequestFilter {
 
+    public static final String TRACE_HEADER = "X-Trace-Id";
     public static final String CORRELATION_HEADER = "X-Correlation-Id";
     public static final String IDEMPOTENCY_HEADER = "X-Idempotency-Key";
 
@@ -28,9 +29,15 @@ public class MdcCorrelationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String traceId = request.getHeader(CORRELATION_HEADER);
+        String traceId = request.getHeader(TRACE_HEADER);
         if (!StringUtils.hasText(traceId)) {
-            traceId = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            traceId = request.getHeader(CORRELATION_HEADER);
+        }
+        if (!StringUtils.hasText(traceId)) {
+            traceId = MDC.get("traceId");
+        }
+        if (!StringUtils.hasText(traceId)) {
+            traceId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         }
 
         String idempotencyKey = request.getHeader(IDEMPOTENCY_HEADER);
@@ -39,12 +46,14 @@ public class MdcCorrelationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(idempotencyKey)) {
             MDC.put("idempotencyKey", idempotencyKey);
         }
+        response.setHeader(TRACE_HEADER, traceId);
         response.setHeader(CORRELATION_HEADER, traceId);
 
         try {
             filterChain.doFilter(request, response);
         } finally {
-            MDC.clear();
+            MDC.remove("traceId");
+            MDC.remove("idempotencyKey");
         }
     }
 }
