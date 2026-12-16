@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Flame, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarClock, Clock, Flame, Plus, RefreshCw, SearchCheck, Trash2 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../data/mockData';
-import { FlashSaleItem, ReservationStatus, StockReservation } from '../../../types/domain.types';
+import {
+  FlashSaleCampaign,
+  FlashSaleItem,
+  FlashSaleStatus,
+  ReservationStatus,
+  StockReservation,
+} from '../../../types/domain.types';
 import { CustomDropdown } from '../../../components/common/CustomDropdown';
 import { formatCountdown } from '../../../components/layout/ReservationHoldBanner';
 import { adminApi, BackendReservationDto } from '../api/admin.api';
@@ -11,6 +17,13 @@ interface AdminFlashSaleTabProps {
   filteredFlashSaleItems: FlashSaleItem[];
 }
 
+const CAMPAIGN_STATUS_OPTIONS = [
+  { value: FlashSaleStatus.UPCOMING, label: 'UPCOMING (Sắp diễn ra)' },
+  { value: FlashSaleStatus.ACTIVE, label: 'ACTIVE (Đang mở bán)' },
+  { value: FlashSaleStatus.ENDED, label: 'ENDED (Đã kết thúc)' },
+  { value: FlashSaleStatus.CANCELLED, label: 'CANCELLED (Đã hủy)' },
+];
+
 export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   filteredFlashSaleItems,
 }) => {
@@ -18,11 +31,13 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     products,
     campaign,
     activeReservation,
+    showToast,
     updateFlashSaleStock,
     updateFlashSaleItemConfig,
     createNewFlashSaleItem,
     warmupFlashSaleRedis,
     manualReleaseReservation,
+    reloadStorefrontData,
   } = useRoastRush();
 
   const [showAddFsModal, setShowAddFsModal] = useState(false);
@@ -32,6 +47,20 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   const [fsMaxPerCustomer, setFsMaxPerCustomer] = useState<string>('2');
   const [backendReservations, setBackendReservations] = useState<StockReservation[]>([]);
   const [isLoadingRes, setIsLoadingRes] = useState(false);
+  const [isSweepingRes, setIsSweepingRes] = useState(false);
+
+  // Flash Sale Campaign Lifecycle State
+  const [campaigns, setCampaigns] = useState<FlashSaleCampaign[]>([]);
+  const [showCampaignForm, setShowCampaignForm] = useState(false);
+  const [campTitle, setCampTitle] = useState('');
+  const [campStartLocal, setCampStartLocal] = useState(() =>
+    new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16)
+  );
+  const [campEndLocal, setCampEndLocal] = useState(() =>
+    new Date(Date.now() + 25 * 60 * 60 * 1000).toISOString().slice(0, 16)
+  );
+  const [campStatus, setCampStatus] = useState<FlashSaleStatus>(FlashSaleStatus.UPCOMING);
+  const [isSavingCampaign, setIsSavingCampaign] = useState(false);
 
   const mapReservationDto = (r: BackendReservationDto): StockReservation => {
     const remaining = Math.max(
@@ -68,9 +97,104 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     }
   };
 
+  const fetchCampaigns = async () => {
+    try {
+      const res = await adminApi.getAdminFlashSaleCampaignsApi();
+      if (res.success && Array.isArray(res.data)) {
+        setCampaigns(res.data);
+      }
+    } catch {
+      setCampaigns([]);
+    }
+  };
+
   useEffect(() => {
     void fetchActiveReservations();
+    void fetchCampaigns();
   }, [campaign.items.length]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBackendReservations((prev) =>
+        prev.map((r) =>
+          r.status === ReservationStatus.HOLDING
+            ? { ...r, remainingSeconds: Math.max(0, r.remainingSeconds - 1) }
+            : r
+        )
+      );
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleSweepExpired = async () => {
+    setIsSweepingRes(true);
+    try {
+      const res = await adminApi.sweepExpiredReservationsApi();
+      const count = res.data?.expiredCount ?? 0;
+      showToast(
+        count > 0 ? 'success' : 'warn',
+        count > 0
+          ? `Đã quét và giải phóng ${count} phiên giữ chỗ quá hạn.`
+          : 'Không có phiên giữ chỗ nào quá hạn cần giải phóng.'
+      );
+      await fetchActiveReservations();
+    } catch {
+      showToast('error', 'Không thể quét phiên giữ chỗ quá hạn.');
+    } finally {
+      setIsSweepingRes(false);
+    }
+  };
+
+  const handleCreateCampaignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!campTitle.trim() || isSavingCampaign) return;
+    setIsSavingCampaign(true);
+    try {
+      const res = await adminApi.createFlashSaleCampaignApi({
+        title: campTitle.trim(),
+        startTime: new Date(campStartLocal).toISOString(),
+        endTime: new Date(campEndLocal).toISOString(),
+        status: campStatus,
+      });
+      if (res.success) {
+        showToast('success', 'Đã tạo chiến dịch Flash Sale mới!');
+        setCampTitle('');
+        setShowCampaignForm(false);
+        await fetchCampaigns();
+        void reloadStorefrontData();
+      }
+    } catch {
+      showToast('error', 'Không thể tạo chiến dịch (kiểm tra thời gian kết thúc phải sau bắt đầu).');
+    } finally {
+      setIsSavingCampaign(false);
+    }
+  };
+
+  const handleUpdateCampaignStatus = async (campId: string, nextStatus: FlashSaleStatus) => {
+    try {
+      const res = await adminApi.updateFlashSaleCampaignApi(campId, { status: nextStatus });
+      if (res.success) {
+        showToast('success', `Đã chuyển trạng thái chiến dịch sang ${nextStatus}.`);
+        await fetchCampaigns();
+        void reloadStorefrontData();
+      }
+    } catch {
+      showToast('error', 'Không thể cập nhật trạng thái chiến dịch.');
+    }
+  };
+
+  const handleDeleteFlashSaleItem = async (itemId: string) => {
+    try {
+      const res = await adminApi.deleteFlashSaleItemApi(itemId);
+      if (res.success) {
+        showToast('warn', 'Đã gỡ mặt hàng khỏi chiến dịch Flash Sale.');
+        await fetchCampaigns();
+        void reloadStorefrontData();
+      }
+    } catch {
+      showToast('error', 'Không thể gỡ mặt hàng Flash Sale.');
+    }
+  };
 
   const handleAddFlashSaleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +211,119 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Flash Sale Campaign Management Table */}
+      {/* 0. Flash Sale Campaign Lifecycle Manager */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
+              <CalendarClock className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-stone-900">
+                Vòng đời Chiến dịch Flash Sale
+              </h3>
+              <p className="text-xs text-stone-500">
+                Tạo chiến dịch theo lịch, chuyển trạng thái UPCOMING / ACTIVE / ENDED / CANCELLED
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCampaignForm(!showCampaignForm)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-amber-800 text-white text-xs font-bold transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{showCampaignForm ? 'Đóng biểu mẫu' : 'Tạo chiến dịch mới'}</span>
+          </button>
+        </div>
+
+        {showCampaignForm && (
+          <form
+            onSubmit={handleCreateCampaignSubmit}
+            className="p-4 rounded-2xl bg-stone-50 border border-stone-200 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs"
+          >
+            <div className="sm:col-span-2">
+              <label className="font-semibold text-stone-700 block mb-1">Tên chiến dịch *</label>
+              <input
+                type="text"
+                required
+                value={campTitle}
+                onChange={(e) => setCampTitle(e.target.value)}
+                placeholder="VD: GEISHA LOT DROP — THÁNG 12"
+                className="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-stone-700 block mb-1">Bắt đầu</label>
+              <input
+                type="datetime-local"
+                required
+                value={campStartLocal}
+                onChange={(e) => setCampStartLocal(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-stone-700 block mb-1">Kết thúc</label>
+              <input
+                type="datetime-local"
+                required
+                value={campEndLocal}
+                onChange={(e) => setCampEndLocal(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-stone-300 bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="font-semibold text-stone-700 block mb-1">Trạng thái ban đầu</label>
+              <CustomDropdown
+                value={campStatus}
+                options={CAMPAIGN_STATUS_OPTIONS}
+                onChange={(v) => setCampStatus(v)}
+                align="left"
+                className="w-60"
+                buttonClassName="h-9 px-3 rounded-lg text-xs font-semibold bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-end justify-end">
+              <button
+                type="submit"
+                disabled={isSavingCampaign}
+                className="px-4 py-2 rounded-lg bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white font-bold"
+              >
+                {isSavingCampaign ? 'Đang lưu...' : 'Lưu chiến dịch'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          {campaigns.map((c) => (
+            <div
+              key={c.id}
+              className="p-4 rounded-xl border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="font-bold text-stone-900 truncate">{c.title}</div>
+                <div className="text-[11px] text-stone-500 mt-0.5">
+                  {new Date(c.startTime).toLocaleString('vi-VN')} →{' '}
+                  {new Date(c.endTime).toLocaleString('vi-VN')} ({c.items.length} sản phẩm)
+                </div>
+              </div>
+              <CustomDropdown
+                value={c.status}
+                options={CAMPAIGN_STATUS_OPTIONS}
+                onChange={(val) => void handleUpdateCampaignStatus(c.id, val)}
+                align="right"
+                className="w-48 shrink-0"
+                buttonClassName="h-8 px-2.5 rounded-lg text-[11px] font-bold bg-white"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 1. Flash Sale Campaign Items Table */}
       <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -210,7 +446,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
                 <th className="py-3 font-semibold">Giá Flash Sale (VNĐ)</th>
                 <th className="py-3 font-semibold">Giới hạn / khách</th>
                 <th className="py-3 font-semibold">Suất còn lại</th>
-                <th className="py-3 font-semibold text-right">Bổ sung suất</th>
+                <th className="py-3 font-semibold text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -253,14 +489,24 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
                     {item.remainingStock} / {item.totalAllocatedStock} túi
                   </td>
                   <td className="py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => updateFlashSaleStock(item.id, item.remainingStock + 5)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white font-bold transition"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>+5 suất</span>
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateFlashSaleStock(item.id, item.remainingStock + 5)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white font-bold transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>+5 suất</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteFlashSaleItem(item.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+                        title="Gỡ suất khỏi chiến dịch"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -269,7 +515,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
         </div>
       </div>
 
-      {/* 2. Live 15-Minute StockReservation Monitor (Redis TTL + Kafka Delay Queue) */}
+      {/* 2. Live 15-Minute StockReservation Monitor */}
       <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -281,7 +527,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
                 Giám sát Phiên Giữ Chỗ 15 Phút (StockReservation Monitor)
               </h3>
               <p className="text-xs text-stone-500">
-                Theo dõi các lượt giữ chỗ trên Redis TTL & Kafka topic{' '}
+                Theo dõi các lượt giữ chỗ trên Redis TTL &amp; Kafka topic{' '}
                 <code className="font-mono text-amber-800">roastrush.reservation.delay.15m</code>
               </p>
             </div>
@@ -290,9 +536,18 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => void handleSweepExpired()}
+              disabled={isSweepingRes}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition"
+            >
+              <SearchCheck className="w-3.5 h-3.5" />
+              <span>{isSweepingRes ? 'Đang quét...' : 'Quét phiên quá hạn'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => void fetchActiveReservations()}
               disabled={isLoadingRes}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRes ? 'animate-spin' : ''}`} />
               <span>Làm mới</span>
@@ -312,7 +567,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
               <tr className="border-b border-stone-200 text-stone-500 uppercase">
                 <th className="py-3 font-semibold">Reservation ID</th>
                 <th className="py-3 font-semibold">Mã đơn</th>
-                <th className="py-3 font-semibold">SKU & SL</th>
+                <th className="py-3 font-semibold">SKU &amp; SL</th>
                 <th className="py-3 font-semibold">Giá khóa</th>
                 <th className="py-3 font-semibold">TTL còn lại</th>
                 <th className="py-3 font-semibold">Trạng thái</th>
@@ -393,4 +648,3 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     </div>
   );
 };
-

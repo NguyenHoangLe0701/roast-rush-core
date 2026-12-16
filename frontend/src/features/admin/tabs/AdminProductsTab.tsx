@@ -1,9 +1,22 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Edit3, Plus, Save, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  Edit3,
+  ImagePlus,
+  Layers,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { ProcessMethod, Product, RoastLevel } from '../../../types/domain.types';
+import { formatVnd } from '../../../data/mockData';
+import { GrindOption, ProcessMethod, Product, RoastLevel } from '../../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../../components/common/CustomDropdown';
 import { PaginationBar } from '../../../components/common/PaginationBar';
+import { useDebounce } from '../../../hooks/useDebounce';
+import { adminApi } from '../api/admin.api';
 
 const ROAST_LEVEL_OPTIONS: DropdownOption<RoastLevel>[] = [
   { value: RoastLevel.LIGHT, label: 'Light Roast (Pour Over / V60)' },
@@ -21,17 +34,38 @@ const PROCESS_METHOD_OPTIONS: DropdownOption<ProcessMethod>[] = [
   { value: ProcessMethod.CARBONIC_MACERATION, label: 'Carbonic Maceration' },
 ];
 
+const GRIND_OPTIONS: DropdownOption<string>[] = [
+  { value: GrindOption.WHOLE_BEAN, label: 'Nguyên hạt (Whole Bean)' },
+  { value: GrindOption.POUR_OVER_V60, label: 'Xay V60 / Filter' },
+  { value: GrindOption.ESPRESSO, label: 'Xay Espresso' },
+  { value: GrindOption.FRENCH_PRESS, label: 'Xay French Press' },
+  { value: GrindOption.VIETNAMESE_PHIN, label: 'Xay Phin' },
+];
+
 interface AdminProductsTabProps {
-  filteredProducts: Product[];
+  searchKeyword: string;
 }
 
-export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProducts }) => {
-  const { updateProductStock, updateProductPriceAndStatus, updateFullProduct, createNewProduct } =
-    useRoastRush();
+type ProductStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeyword }) => {
+  const {
+    showToast,
+    updateProductStock,
+    updateProductPriceAndStatus,
+    createNewProduct,
+    reloadStorefrontData,
+  } = useRoastRush();
 
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>('ALL');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(5);
+  const [pagedProducts, setPagedProducts] = useState<Product[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const debouncedKeyword = useDebounce(searchKeyword, 300);
 
   // Add New Product Form State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -45,6 +79,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
   const [newStock, setNewStock] = useState('30');
   const [newDesc, setNewDesc] = useState('Hương hoa nhài, đào trắng và cam Bergamot thanh khiết.');
   const [newNotes, setNewNotes] = useState('Jasmine, Peach, Bergamot');
+  const [newThumbnailUrl, setNewThumbnailUrl] = useState('');
+  const [isUploadingNewImg, setIsUploadingNewImg] = useState(false);
 
   // Slide-over Edit Product Drawer State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -57,6 +93,60 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
   const [editPrice, setEditPrice] = useState('');
   const [editStock, setEditStock] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editThumbnailUrl, setEditThumbnailUrl] = useState('');
+  const [isUploadingEditImg, setIsUploadingEditImg] = useState(false);
+
+  // Multi-SKU addition inside Drawer
+  const [newSkuCode, setNewSkuCode] = useState('');
+  const [newSkuWeight, setNewSkuWeight] = useState('500');
+  const [newSkuGrind, setNewSkuGrind] = useState<string>(GrindOption.POUR_OVER_V60);
+  const [newSkuPrice, setNewSkuPrice] = useState('');
+  const [newSkuStock, setNewSkuStock] = useState('15');
+  const [skuBusyId, setSkuBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedKeyword, onlyLowStock, statusFilter, pageSize]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoading(true);
+    adminApi
+      .getAdminProductsPage({
+        page,
+        size: pageSize,
+        keyword: debouncedKeyword,
+        active: statusFilter,
+        lowStockOnly: onlyLowStock,
+        sort: 'UPDATED_DESC',
+      })
+      .then((res) => {
+        if (!cancelled && res.success && res.data) {
+          setPagedProducts(res.data.content);
+          setTotalElements(res.data.totalElements);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPagedProducts([]);
+          setTotalElements(0);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, pageSize, debouncedKeyword, statusFilter, onlyLowStock, reloadTick]);
+
+  const syncAfterChange = (updated?: Product) => {
+    if (updated && editingProduct?.id === updated.id) {
+      setEditingProduct(updated);
+    }
+    setReloadTick((t) => t + 1);
+    void reloadStorefrontData();
+  };
 
   const openEditDrawer = (p: Product) => {
     const sku = p.skus[0];
@@ -70,37 +160,64 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
     setEditPrice(String(sku.basePriceVnd));
     setEditStock(String(sku.availableStock));
     setEditDesc(p.shortDescription);
+    setEditThumbnailUrl(p.thumbnailUrl);
+    setNewSkuCode(`${sku.skuCode.split('-')[0] || 'RR'}-500G-V60-${Math.floor(10 + Math.random() * 89)}`);
+    setNewSkuPrice(String(Math.round(sku.basePriceVnd * 1.9)));
   };
 
-  const handleSaveEditDrawer = (e: React.FormEvent) => {
+  const handleImageUpload = async (
+    file: File | undefined,
+    mode: 'NEW' | 'EDIT'
+  ) => {
+    if (!file) return;
+    if (mode === 'NEW') setIsUploadingNewImg(true);
+    else setIsUploadingEditImg(true);
+
+    try {
+      const res = await adminApi.uploadProductImageApi(file);
+      if (res.success && res.data?.url) {
+        if (mode === 'NEW') setNewThumbnailUrl(res.data.url);
+        else setEditThumbnailUrl(res.data.url);
+        showToast('success', `Đã tải lên ảnh "${res.data.filename}" thành công.`);
+      }
+    } catch {
+      showToast('error', 'Tải ảnh thất bại. Vui lòng chọn tệp JPG, PNG hoặc WEBP tối đa 5MB.');
+    } finally {
+      if (mode === 'NEW') setIsUploadingNewImg(false);
+      else setIsUploadingEditImg(false);
+    }
+  };
+
+  const handleSaveEditDrawer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    updateFullProduct(
-      editingProduct.id,
-      {
+    try {
+      const res = await adminApi.updateProductApi(editingProduct.id, {
         name: editName.trim() || editingProduct.name,
-        shortDescription: editDesc.trim(),
-        coffeeMetadata: {
-          ...editingProduct.coffeeMetadata,
-          originCountry: editOrigin.trim(),
-          region: editRegion.trim(),
-          cuppingScore: parseFloat(editSca) || editingProduct.coffeeMetadata.cuppingScore,
-          roastLevel: editRoast,
-          processMethod: editProcess,
-        },
-      },
-      {
+        originCountry: editOrigin.trim(),
+        region: editRegion.trim(),
+        cuppingScore: parseFloat(editSca) || editingProduct.coffeeMetadata.cuppingScore,
+        roastLevel: editRoast,
+        processMethod: editProcess,
         basePriceVnd: parseInt(editPrice, 10) || editingProduct.skus[0].basePriceVnd,
         availableStock: parseInt(editStock, 10) ?? editingProduct.skus[0].availableStock,
+        shortDescription: editDesc.trim(),
+        thumbnailUrl: editThumbnailUrl.trim() || editingProduct.thumbnailUrl,
+      });
+      if (res.success) {
+        showToast('success', 'Đã lưu chi tiết sản phẩm & ảnh đại diện.');
+        setEditingProduct(null);
+        syncAfterChange();
       }
-    );
-    setEditingProduct(null);
+    } catch {
+      showToast('error', 'Không thể cập nhật thông tin sản phẩm.');
+    }
   };
 
-  const handleAddProductSubmit = (e: React.FormEvent) => {
+  const handleAddProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    createNewProduct({
+    await createNewProduct({
       name: newName.trim(),
       originCountry: newOrigin.trim(),
       region: newRegion.trim(),
@@ -111,24 +228,92 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
       availableStock: parseInt(newStock, 10) || 25,
       shortDescription: newDesc.trim(),
       tastingNotes: newNotes.split(',').map((s) => s.trim()).filter(Boolean),
-      thumbnailUrl:
-        'https://images.unsplash.com/photo-1559056199-641a0ac8b55e?auto=format&fit=crop&w=800&q=80',
+      thumbnailUrl: newThumbnailUrl.trim(),
     });
     setNewName('');
+    setNewThumbnailUrl('');
     setShowAddModal(false);
+    syncAfterChange();
   };
 
-  const displayList = useMemo(() => {
-    const base = onlyLowStock
-      ? filteredProducts.filter((p) => (p.skus[0]?.availableStock ?? 0) < 30)
-      : filteredProducts;
-    return base;
-  }, [filteredProducts, onlyLowStock]);
+  const handleDiscontinue = async (product: Product) => {
+    try {
+      if (product.active) {
+        const res = await adminApi.discontinueProductApi(product.id);
+        if (res.success) {
+          showToast('warn', `Đã ngừng kinh doanh "${product.name}".`);
+          syncAfterChange(res.data);
+        }
+      } else {
+        await updateProductPriceAndStatus(product.id, product.skus[0].basePriceVnd, true);
+        syncAfterChange();
+      }
+    } catch {
+      showToast('error', 'Không thể cập nhật trạng thái kinh doanh sản phẩm.');
+    }
+  };
 
-  const pagedProducts = useMemo(() => {
-    const start = page * pageSize;
-    return displayList.slice(start, start + pageSize);
-  }, [displayList, page, pageSize]);
+  const handleAddSkuVariant = async () => {
+    if (!editingProduct || !newSkuCode.trim()) return;
+    setSkuBusyId('ADD');
+    try {
+      const res = await adminApi.addProductSkuApi(editingProduct.id, {
+        skuCode: newSkuCode.trim().toUpperCase(),
+        weightGrams: parseInt(newSkuWeight, 10) || 500,
+        grindOption: newSkuGrind,
+        basePriceVnd: parseInt(newSkuPrice, 10) || editingProduct.skus[0].basePriceVnd,
+        availableStock: parseInt(newSkuStock, 10) || 10,
+      });
+      if (res.success && res.data) {
+        showToast('success', 'Đã thêm biến thể SKU mới.');
+        setNewSkuCode('');
+        syncAfterChange(res.data);
+      }
+    } catch {
+      showToast('error', 'Không thể thêm biến thể SKU (kiểm tra mã SKU bị trùng).');
+    } finally {
+      setSkuBusyId(null);
+    }
+  };
+
+  const handleUpdateSkuVariant = async (
+    skuId: string,
+    basePriceVnd: number,
+    availableStock: number
+  ) => {
+    if (!editingProduct) return;
+    setSkuBusyId(skuId);
+    try {
+      const res = await adminApi.updateProductSkuApi(editingProduct.id, skuId, {
+        basePriceVnd,
+        availableStock,
+      });
+      if (res.success && res.data) {
+        showToast('success', 'Đã cập nhật giá & tồn kho SKU.');
+        syncAfterChange(res.data);
+      }
+    } catch {
+      showToast('error', 'Không thể cập nhật biến thể SKU.');
+    } finally {
+      setSkuBusyId(null);
+    }
+  };
+
+  const handleDeleteSkuVariant = async (skuId: string) => {
+    if (!editingProduct) return;
+    setSkuBusyId(skuId);
+    try {
+      const res = await adminApi.deleteProductSkuApi(editingProduct.id, skuId);
+      if (res.success && res.data) {
+        showToast('warn', 'Đã xóa biến thể SKU.');
+        syncAfterChange(res.data);
+      }
+    } catch {
+      showToast('error', 'Không thể xóa biến thể SKU cuối cùng đang hoạt động.');
+    } finally {
+      setSkuBusyId(null);
+    }
+  };
 
   return (
     <>
@@ -137,11 +322,35 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
           <div>
             <h2 className="text-base font-bold text-stone-900">Danh mục Hạt Cà Phê Đặc Sản (SCA 85+)</h2>
             <p className="text-xs text-stone-500">
-              Theo dõi tồn kho, phiên bản khóa lạc quan JPA @Version và chỉnh sửa thông số hạt
+              Phân trang phía máy chủ, tải ảnh sản phẩm thật, quản lý biến thể SKU (250g/500g/1kg) &amp; khóa lạc quan @Version
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: 'Tất cả' },
+                { id: 'ACTIVE', label: 'Đang bán' },
+                { id: 'INACTIVE', label: 'Ngừng kinh doanh' },
+              ] as Array<{ id: ProductStatusFilter; label: string }>
+            ).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(s.id);
+                  setPage(0);
+                }}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                  statusFilter === s.id
+                    ? 'bg-stone-900 border-stone-900 text-white'
+                    : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+
             <button
               type="button"
               onClick={() => {
@@ -234,6 +443,47 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
                 />
               </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">
+                  Tải ảnh sản phẩm từ máy tính (JPG/PNG/WEBP, tối đa 5MB)
+                </label>
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 cursor-pointer font-semibold text-stone-700">
+                  <ImagePlus className="w-4 h-4 text-amber-800" />
+                  <span>{isUploadingNewImg ? 'Đang tải ảnh lên...' : 'Chọn tệp ảnh từ máy'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    disabled={isUploadingNewImg}
+                    onChange={(e) => void handleImageUpload(e.target.files?.[0], 'NEW')}
+                  />
+                </label>
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">
+                  Hoặc URL ảnh sau khi upload
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newThumbnailUrl}
+                    onChange={(e) => setNewThumbnailUrl(e.target.value)}
+                    placeholder="/api/v1/products/images/..."
+                    className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white font-mono text-[11px]"
+                  />
+                  {newThumbnailUrl && (
+                    <img
+                      src={newThumbnailUrl}
+                      alt="Preview"
+                      className="w-10 h-10 rounded-lg object-cover border border-stone-200 shrink-0"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
@@ -256,106 +506,138 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-stone-200 text-stone-500 uppercase">
-                <th className="py-3 font-semibold">Sản phẩm</th>
-                <th className="py-3 font-semibold">Xuất xứ & SCA</th>
+                <th className="py-3 font-semibold">Sản phẩm &amp; Biến thể SKU</th>
+                <th className="py-3 font-semibold">Xuất xứ &amp; SCA</th>
                 <th className="py-3 font-semibold">Giá bán 250g (VNĐ)</th>
-                <th className="py-3 font-semibold">Tồn kho & @Version</th>
+                <th className="py-3 font-semibold">Tồn kho &amp; @Version</th>
                 <th className="py-3 font-semibold">Trạng thái</th>
                 <th className="py-3 font-semibold text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {pagedProducts.map((product) => {
-                const sku = product.skus[0];
-                const isLow = sku.availableStock < 30;
-                return (
-                  <tr key={product.id} className="hover:bg-stone-50">
-                    <td className="py-4">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={product.thumbnailUrl}
-                          alt={product.name}
-                          className="w-10 h-10 rounded-lg object-cover border border-stone-200"
-                        />
-                        <div>
-                          <div className="font-bold text-stone-900">{product.name}</div>
-                          <div className="font-mono text-[11px] text-stone-500">{sku.skuCode}</div>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-stone-400">
+                    Đang tải danh sách sản phẩm từ product-service...
+                  </td>
+                </tr>
+              ) : pagedProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-stone-400">
+                    Không có sản phẩm nào phù hợp bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                pagedProducts.map((product) => {
+                  const sku = product.skus[0];
+                  const isLow = sku.availableStock < 30;
+                  return (
+                    <tr key={product.id} className="hover:bg-stone-50">
+                      <td className="py-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={product.thumbnailUrl}
+                            alt={product.name}
+                            className="w-10 h-10 rounded-lg object-cover border border-stone-200"
+                          />
+                          <div>
+                            <div className="font-bold text-stone-900">{product.name}</div>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="font-mono text-[11px] text-stone-500">{sku.skuCode}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                {product.skus.length} SKU
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-4 text-stone-700">
-                      {product.coffeeMetadata.originCountry} •{' '}
-                      <strong className="text-amber-800">
-                        SCA {product.coffeeMetadata.cuppingScore}
-                      </strong>
-                    </td>
-                    <td className="py-4">
-                      <input
-                        type="number"
-                        step={10000}
-                        value={sku.basePriceVnd}
-                        onChange={(e) =>
-                          updateProductPriceAndStatus(
-                            product.id,
-                            Number(e.target.value),
-                            product.active
-                          )
-                        }
-                        className="w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 font-bold text-stone-900"
-                      />
-                    </td>
-                    <td className="py-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-stone-900">{sku.availableStock} túi</span>
-                        <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-500 font-mono text-[10px]">
-                          v{sku.version}
-                        </span>
-                        {isLow && (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                            Sắp hết
+                      </td>
+                      <td className="py-4 text-stone-700">
+                        {product.coffeeMetadata.originCountry} •{' '}
+                        <strong className="text-amber-800">
+                          SCA {product.coffeeMetadata.cuppingScore}
+                        </strong>
+                      </td>
+                      <td className="py-4">
+                        <input
+                          type="number"
+                          step={10000}
+                          value={sku.basePriceVnd}
+                          onChange={async (e) => {
+                            await updateProductPriceAndStatus(
+                              product.id,
+                              Number(e.target.value),
+                              product.active
+                            );
+                            setReloadTick((t) => t + 1);
+                          }}
+                          className="w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 font-bold text-stone-900"
+                        />
+                      </td>
+                      <td className="py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-stone-900">{sku.availableStock} túi</span>
+                          <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-500 font-mono text-[10px]">
+                            v{sku.version}
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateProductPriceAndStatus(product.id, sku.basePriceVnd, !product.active)
-                        }
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                          product.active
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-stone-100 text-stone-500 border-stone-200'
-                        }`}
-                      >
-                        {product.active ? 'Đang bán' : 'Tạm ẩn'}
-                      </button>
-                    </td>
-                    <td className="py-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                          {isLow && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              Sắp hết
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-4">
                         <button
                           type="button"
-                          onClick={() => openEditDrawer(product)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold transition"
+                          onClick={() => void handleDiscontinue(product)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            product.active
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-stone-100 text-stone-500 border-stone-200'
+                          }`}
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Sửa</span>
+                          {product.active ? 'Đang bán' : 'Ngừng kinh doanh'}
                         </button>
+                      </td>
+                      <td className="py-4 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditDrawer(product)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Sửa &amp; SKU</span>
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => updateProductStock(product.id, sku.availableStock + 10)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-amber-800 text-white font-bold transition"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>+10 túi</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateProductStock(product.id, sku.availableStock + 10);
+                              setReloadTick((t) => t + 1);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-amber-800 text-white font-bold transition"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>+10 túi</span>
+                          </button>
+
+                          {product.active && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDiscontinue(product)}
+                              title="Ngừng kinh doanh sản phẩm"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -363,7 +645,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
         <PaginationBar
           page={page}
           size={pageSize}
-          totalElements={displayList.length}
+          totalElements={totalElements}
           onPageChange={setPage}
           onSizeChange={(s) => {
             setPageSize(s);
@@ -373,7 +655,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
       </div>
 
       {/* =====================================================================
-          SLIDE-OVER EDIT PRODUCT DRAWER (Task 2.3)
+          SLIDE-OVER EDIT PRODUCT & MULTI-SKU DRAWER
       ===================================================================== */}
       {editingProduct && (
         <div className="fixed inset-0 z-50 flex justify-end">
@@ -384,13 +666,15 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
 
           <form
             onSubmit={handleSaveEditDrawer}
-            className="relative z-10 w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between text-xs"
+            className="relative z-10 w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col justify-between text-xs"
           >
             <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-black text-stone-900">Chỉnh sửa Chi tiết Hạt</h3>
+                <h3 className="text-base font-black text-stone-900">
+                  Chỉnh sửa Sản phẩm &amp; Biến thể SKU
+                </h3>
                 <span className="font-mono text-[11px] text-stone-500">
-                  SKU: {editingProduct.skus[0].skuCode} • JPA @Version: v{editingProduct.skus[0].version}
+                  {editingProduct.skus.length} biến thể • JPA @Version: v{editingProduct.skus[0].version}
                 </span>
               </div>
               <button
@@ -402,7 +686,38 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* Thumbnail Upload Preview */}
+              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 flex flex-wrap items-center gap-4">
+                <img
+                  src={editThumbnailUrl || editingProduct.thumbnailUrl}
+                  alt={editName}
+                  className="w-16 h-16 rounded-xl object-cover border border-stone-200 bg-white"
+                />
+                <div className="flex-1 min-w-[200px] space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 cursor-pointer font-bold text-stone-700">
+                      <ImagePlus className="w-3.5 h-3.5 text-amber-800" />
+                      <span>{isUploadingEditImg ? 'Đang tải...' : 'Tải ảnh mới lên server'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        disabled={isUploadingEditImg}
+                        onChange={(e) => void handleImageUpload(e.target.files?.[0], 'EDIT')}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={editThumbnailUrl}
+                    onChange={(e) => setEditThumbnailUrl(e.target.value)}
+                    placeholder="URL ảnh đại diện"
+                    className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="font-bold text-stone-700 block mb-1">Tên sản phẩm</label>
                 <input
@@ -470,7 +785,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">Giá 250g (VNĐ)</label>
+                  <label className="font-bold text-stone-700 block mb-1">Giá mặc định (VNĐ)</label>
                   <input
                     type="number"
                     step={10000}
@@ -480,7 +795,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">Tồn kho (túi)</label>
+                  <label className="font-bold text-stone-700 block mb-1">Tồn kho mặc định</label>
                   <input
                     type="number"
                     min={0}
@@ -494,11 +809,115 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
               <div>
                 <label className="font-bold text-stone-700 block mb-1">Mô tả ngắn</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"
                 />
+              </div>
+
+              {/* Multi-SKU Variants Management */}
+              <div className="pt-2 border-t border-stone-200 space-y-3">
+                <div className="flex items-center gap-2 font-bold text-stone-900">
+                  <Layers className="w-4 h-4 text-amber-800" />
+                  <span>Danh sách biến thể SKU (250g / 500g / 1kg &amp; Cỡ xay)</span>
+                </div>
+
+                <div className="space-y-2">
+                  {editingProduct.skus.map((sku) => (
+                    <div
+                      key={sku.id}
+                      className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="font-mono font-bold text-stone-900">{sku.skuCode}</div>
+                        <div className="text-[11px] text-stone-500">
+                          {sku.weightGrams}g • {sku.grindOption} • Giá: {formatVnd(sku.basePriceVnd)} • Tồn: {sku.availableStock}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={skuBusyId === sku.id}
+                          onClick={() =>
+                            void handleUpdateSkuVariant(
+                              sku.id,
+                              sku.basePriceVnd,
+                              sku.availableStock + 5
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-amber-800 text-white font-bold"
+                        >
+                          +5 tồn
+                        </button>
+                        {editingProduct.skus.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={skuBusyId === sku.id}
+                            onClick={() => void handleDeleteSkuVariant(sku.id)}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
+                            title="Xóa biến thể SKU"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2.5">
+                  <div className="font-bold text-amber-950">Thêm biến thể SKU mới</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Mã SKU *"
+                      value={newSkuCode}
+                      onChange={(e) => setNewSkuCode(e.target.value)}
+                      className="col-span-2 sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-mono"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Gram (500)"
+                      value={newSkuWeight}
+                      onChange={(e) => setNewSkuWeight(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Giá VNĐ"
+                      value={newSkuPrice}
+                      onChange={(e) => setNewSkuPrice(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Tồn kho"
+                      value={newSkuStock}
+                      onChange={(e) => setNewSkuStock(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CustomDropdown
+                      value={newSkuGrind}
+                      options={GRIND_OPTIONS}
+                      onChange={(val) => setNewSkuGrind(val)}
+                      align="left"
+                      className="w-52"
+                      buttonClassName="h-8 px-3 rounded-lg text-xs font-semibold bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={skuBusyId === 'ADD'}
+                      onClick={() => void handleAddSkuVariant()}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white font-bold"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{skuBusyId === 'ADD' ? 'Đang thêm...' : 'Thêm SKU'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -515,7 +934,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold shadow-sm"
               >
                 <Save className="w-4 h-4" />
-                <span>Lưu & Tăng @Version</span>
+                <span>Lưu &amp; Tăng @Version</span>
               </button>
             </div>
           </form>
@@ -524,4 +943,3 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ filteredProd
     </>
   );
 };
-
