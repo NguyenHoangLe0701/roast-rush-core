@@ -5,6 +5,7 @@ import com.roastrush.product.application.dto.CreateReviewRequest;
 import com.roastrush.product.application.dto.NewsletterSubscriberDto;
 import com.roastrush.product.application.dto.ProductReviewDto;
 import com.roastrush.product.domain.entity.NewsletterSubscriberEntity;
+import com.roastrush.product.domain.entity.ProductEntity;
 import com.roastrush.product.domain.entity.ProductReviewEntity;
 import com.roastrush.product.domain.model.ProductErrorCode;
 import com.roastrush.product.domain.repository.NewsletterSubscriberRepository;
@@ -17,7 +18,9 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -32,6 +35,22 @@ public class StorefrontEngagementService {
         return productReviewRepository.findByProductIdOrderByCreatedAtDesc(productId)
                 .stream()
                 .map(ProductReviewDto::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductReviewDto> listAllReviewsForAdmin(String keyword, Integer rating) {
+        Map<String, String> productNames = productRepository.findAll().stream()
+                .collect(Collectors.toMap(ProductEntity::getId, ProductEntity::getName, (a, b) -> a));
+        String kw = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase(Locale.ROOT) : null;
+        return productReviewRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(r -> rating == null || r.getRating() == rating)
+                .map(r -> ProductReviewDto.from(r, productNames.getOrDefault(r.getProductId(), r.getProductId())))
+                .filter(dto -> kw == null
+                        || (dto.getProductName() != null && dto.getProductName().toLowerCase(Locale.ROOT).contains(kw))
+                        || (dto.getAuthorName() != null && dto.getAuthorName().toLowerCase(Locale.ROOT).contains(kw))
+                        || (dto.getComment() != null && dto.getComment().toLowerCase(Locale.ROOT).contains(kw))
+                        || (dto.getBrewMethod() != null && dto.getBrewMethod().toLowerCase(Locale.ROOT).contains(kw)))
                 .toList();
     }
 

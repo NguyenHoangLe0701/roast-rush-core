@@ -16,6 +16,7 @@ public class ProductReviewDto {
 
     private String id;
     private String productId;
+    private String productName;
     private String userId;
     private String authorName;
     private int rating;
@@ -25,9 +26,14 @@ public class ProductReviewDto {
     private String createdAt;
 
     public static ProductReviewDto from(ProductReviewEntity entity) {
+        return from(entity, null);
+    }
+
+    public static ProductReviewDto from(ProductReviewEntity entity, String productName) {
         return ProductReviewDto.builder()
                 .id(entity.getId())
                 .productId(entity.getProductId())
+                .productName(productName)
                 .userId(entity.getUserId())
                 .authorName(entity.getAuthorName())
                 .rating(entity.getRating())
