@@ -13,6 +13,8 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+  flyway:
+    enabled: false
   servlet:
     multipart:
       max-file-size: 5MB
@@ -53,4 +55,9 @@ spring:
     hibernate:
       ddl-auto: update
     database-platform: org.hibernate.dialect.MySQLDialect
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+    baseline-on-migrate: true
+    validate-on-migrate: false
+    table: flyway_schema_history_product
 
