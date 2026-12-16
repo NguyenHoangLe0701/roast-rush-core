@@ -1,39 +1,104 @@
-import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, Copy, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../data/mockData';
-import { PaymentProvider } from '../../../types/domain.types';
+import { PaymentProvider, PaymentStatus, PaymentTransaction } from '../../../types/domain.types';
 import { PaginationBar } from '../../../components/common/PaginationBar';
+import { useDebounce } from '../../../hooks/useDebounce';
+import { adminApi } from '../api/admin.api';
 
 interface AdminPaymentsTabProps {
   searchKeyword: string;
 }
 
+type PaymentStatusFilter = 'ALL' | 'SUCCESS' | 'PENDING' | 'FAILED' | 'REFUNDED';
+
+const getStatusBadge = (status: PaymentStatus) => {
+  switch (status) {
+    case PaymentStatus.SUCCESS:
+      return {
+        label: 'SUCCESS (Đã thu)',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      };
+    case PaymentStatus.REFUNDED:
+      return {
+        label: 'REFUNDED (Đã hoàn tiền)',
+        cls: 'bg-purple-50 text-purple-700 border-purple-200',
+      };
+    case PaymentStatus.FAILED:
+      return {
+        label: 'FAILED (Thất bại)',
+        cls: 'bg-rose-50 text-rose-700 border-rose-200',
+      };
+    default:
+      return {
+        label: `${status} (Đang chờ)`,
+        cls: 'bg-amber-50 text-amber-800 border-amber-200',
+      };
+  }
+};
+
 export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeyword }) => {
-  const { paymentTransactions } = useRoastRush();
+  const { showToast, reloadAdminData } = useRoastRush();
   const [providerFilter, setProviderFilter] = useState<'ALL' | PaymentProvider>('ALL');
+  const [statusFilter, setStatusFilter] = useState<PaymentStatusFilter>('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(5);
+  const [pagedTransactions, setPagedTransactions] = useState<PaymentTransaction[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const debouncedKeyword = useDebounce(searchKeyword, 300);
 
-  const filteredTransactions = useMemo(
-    () =>
-      paymentTransactions.filter((tx) => {
-        const q = searchKeyword.toLowerCase();
-        const matchQuery =
-          tx.orderCode.toLowerCase().includes(q) ||
-          tx.transactionRef.toLowerCase().includes(q) ||
-          tx.idempotencyKey.toLowerCase().includes(q);
-        const matchProvider = providerFilter === 'ALL' || tx.provider === providerFilter;
-        return matchQuery && matchProvider;
-      }),
-    [paymentTransactions, searchKeyword, providerFilter]
-  );
+  // Refund modal state
+  const [refundTarget, setRefundTarget] = useState<PaymentTransaction | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [isRefunding, setIsRefunding] = useState(false);
 
-  const pagedTransactions = useMemo(() => {
-    const start = page * pageSize;
-    return filteredTransactions.slice(start, start + pageSize);
-  }, [filteredTransactions, page, pageSize]);
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedKeyword, providerFilter, statusFilter, pageSize]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoading(true);
+    adminApi
+      .getPaymentTransactionsPage({
+        page,
+        size: pageSize,
+        keyword: debouncedKeyword,
+        provider: providerFilter,
+        status: statusFilter,
+        sort: 'PROCESSED_DESC',
+      })
+      .then((res) => {
+        if (!cancelled && res.success && res.data) {
+          setPagedTransactions(res.data.content);
+          setTotalElements(res.data.totalElements);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPagedTransactions([]);
+          setTotalElements(0);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, pageSize, debouncedKeyword, providerFilter, statusFilter, reloadTick]);
 
   const handleCopyKey = (txId: string, key: string) => {
     navigator.clipboard?.writeText(key);
@@ -41,129 +106,291 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const handleConfirmRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundTarget || isRefunding) return;
+    setIsRefunding(true);
+    try {
+      const res = await adminApi.refundPaymentApi(refundTarget.id, refundReason);
+      if (res.success) {
+        showToast(
+          'success',
+          `Đã hoàn tiền giao dịch ${refundTarget.transactionRef} và đồng bộ đơn ${refundTarget.orderCode} sang REFUNDED.`
+        );
+        setRefundTarget(null);
+        setRefundReason('');
+        setReloadTick((t) => t + 1);
+        void reloadAdminData();
+      }
+    } catch {
+      showToast('error', 'Không thể hoàn tiền giao dịch này (chỉ hoàn tiền giao dịch SUCCESS).');
+    } finally {
+      setIsRefunding(false);
+    }
+  };
+
   return (
-    <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-stone-900">
-            Nhật ký Đối soát Giao dịch & Webhook Idempotency
-          </h2>
-          <p className="text-xs text-stone-500">
-            Kiểm chứng xác thực chữ ký HMAC (VNPay / MoMo) và khóa Idempotency-Key chống trừ tiền 2 lần
-          </p>
+    <>
+      <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-stone-900">
+              Nhật ký Đối soát Giao dịch &amp; Hoàn tiền (Refund)
+            </h2>
+            <p className="text-xs text-stone-500">
+              Phân trang phía máy chủ, kiểm chứng chữ ký HMAC (VNPay / MoMo), khóa Idempotency-Key &amp; hoàn tiền
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {[
+                { id: 'ALL', label: 'Tất cả cổng' },
+                { id: PaymentProvider.VNPAY, label: 'VNPay QR' },
+                { id: PaymentProvider.MOMO, label: 'Ví MoMo' },
+              ].map((p) => (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={() => {
+                    setProviderFilter(p.id as 'ALL' | PaymentProvider);
+                    setPage(0);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    providerFilter === p.id
+                      ? 'bg-amber-800 text-white'
+                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {[
-            { id: 'ALL', label: 'Tất cả cổng' },
-            { id: PaymentProvider.VNPAY, label: 'VNPay QR' },
-            { id: PaymentProvider.MOMO, label: 'Ví MoMo' },
-          ].map((p) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'ALL', label: 'Tất cả trạng thái' },
+              { id: 'SUCCESS', label: 'Thành công' },
+              { id: 'PENDING', label: 'Đang chờ / Khởi tạo' },
+              { id: 'FAILED', label: 'Thất bại' },
+              { id: 'REFUNDED', label: 'Đã hoàn tiền' },
+            ] as Array<{ id: PaymentStatusFilter; label: string }>
+          ).map((s) => (
             <button
+              key={s.id}
               type="button"
-              key={p.id}
               onClick={() => {
-                setProviderFilter(p.id as 'ALL' | PaymentProvider);
+                setStatusFilter(s.id);
                 setPage(0);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                providerFilter === p.id
-                  ? 'bg-amber-800 text-white'
+                statusFilter === s.id
+                  ? 'bg-stone-900 text-white'
                   : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
               }`}
             >
-              {p.label}
+              {s.label}
             </button>
           ))}
         </div>
-      </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-stone-200 text-stone-500 uppercase">
-              <th className="py-3 font-semibold">Mã đơn</th>
-              <th className="py-3 font-semibold">Cổng & Mã tham chiếu</th>
-              <th className="py-3 font-semibold">Số tiền</th>
-              <th className="py-3 font-semibold">Idempotency-Key</th>
-              <th className="py-3 font-semibold">Chữ ký HMAC</th>
-              <th className="py-3 font-semibold text-right">Thời gian xử lý</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {pagedTransactions.map((tx) => (
-              <tr key={tx.id} className="hover:bg-stone-50">
-                <td className="py-4 font-mono font-bold text-stone-900">{tx.orderCode}</td>
-                <td className="py-4">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                        tx.provider === PaymentProvider.VNPAY
-                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                          : 'bg-pink-50 text-pink-700 border border-pink-200'
-                      }`}
-                    >
-                      {tx.provider}
-                    </span>
-                    <span className="font-mono font-semibold text-stone-800">
-                      {tx.transactionRef}
-                    </span>
-                  </div>
-                  {tx.providerTransactionNo && (
-                    <div className="text-[11px] text-stone-400 mt-0.5">
-                      Provider TransNo: {tx.providerTransactionNo}
-                    </div>
-                  )}
-                </td>
-                <td className="py-4 font-bold text-stone-900">{formatVnd(tx.amountVnd)}</td>
-                <td className="py-4">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyKey(tx.id, tx.idempotencyKey)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-mono text-[11px] text-stone-700 transition"
-                    title={tx.idempotencyKey}
-                  >
-                    <span>{tx.idempotencyKey.slice(0, 14)}...</span>
-                    {copiedId === tx.id ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3 h-3 text-stone-400" />
-                    )}
-                  </button>
-                </td>
-                <td className="py-4">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>HMAC Verified ✓</span>
-                  </span>
-                </td>
-                <td className="py-4 text-right text-stone-500">
-                  <div className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      {tx.processedAt
-                        ? new Date(tx.processedAt).toLocaleString('vi-VN')
-                        : '—'}
-                    </span>
-                  </div>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-stone-200 text-stone-500 uppercase">
+                <th className="py-3 font-semibold">Mã đơn</th>
+                <th className="py-3 font-semibold">Cổng &amp; Mã tham chiếu</th>
+                <th className="py-3 font-semibold">Số tiền</th>
+                <th className="py-3 font-semibold">Trạng thái</th>
+                <th className="py-3 font-semibold">Idempotency-Key</th>
+                <th className="py-3 font-semibold">Chữ ký HMAC</th>
+                <th className="py-3 font-semibold">Thời gian xử lý</th>
+                <th className="py-3 font-semibold text-right">Thao tác</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-stone-400">
+                    Đang tải lịch sử giao dịch từ payment-service...
+                  </td>
+                </tr>
+              ) : pagedTransactions.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-stone-400">
+                    Không có giao dịch nào khớp bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                pagedTransactions.map((tx) => {
+                  const statusBadge = getStatusBadge(tx.status);
+                  return (
+                    <tr key={tx.id} className="hover:bg-stone-50">
+                      <td className="py-4 font-mono font-bold text-stone-900">{tx.orderCode}</td>
+                      <td className="py-4">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              tx.provider === PaymentProvider.VNPAY
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-pink-50 text-pink-700 border border-pink-200'
+                            }`}
+                          >
+                            {tx.provider}
+                          </span>
+                          <span className="font-mono font-semibold text-stone-800">
+                            {tx.transactionRef}
+                          </span>
+                        </div>
+                        {tx.providerTransactionNo && (
+                          <div className="text-[11px] text-stone-400 mt-0.5">
+                            Provider TransNo: {tx.providerTransactionNo}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-4 font-bold text-stone-900">{formatVnd(tx.amountVnd)}</td>
+                      <td className="py-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full border font-bold text-[11px] ${statusBadge.cls}`}
+                        >
+                          {statusBadge.label}
+                        </span>
+                      </td>
+                      <td className="py-4">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyKey(tx.id, tx.idempotencyKey)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 font-mono text-[11px] text-stone-700 transition"
+                          title={tx.idempotencyKey}
+                        >
+                          <span>{tx.idempotencyKey.slice(0, 14)}...</span>
+                          {copiedId === tx.id ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-stone-400" />
+                          )}
+                        </button>
+                      </td>
+                      <td className="py-4">
+                        {tx.signatureVerified ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>HMAC Verified ✓</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 border border-stone-200 font-semibold text-[11px]">
+                            <ShieldAlert className="w-3.5 h-3.5" />
+                            <span>Chưa xác thực</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-4 text-stone-500">
+                        <div className="inline-flex items-center gap-1 text-stone-700 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>
+                            {tx.processedAt
+                              ? new Date(tx.processedAt).toLocaleString('vi-VN')
+                              : 'Chờ webhook'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-4 text-right">
+                        {tx.status === PaymentStatus.SUCCESS ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRefundTarget(tx);
+                              setRefundReason('');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Hoàn tiền</span>
+                          </button>
+                        ) : (
+                          <span className="text-stone-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          page={page}
+          size={pageSize}
+          totalElements={totalElements}
+          onPageChange={setPage}
+          onSizeChange={(s) => {
+            setPageSize(s);
+            setPage(0);
+          }}
+        />
       </div>
 
-      <PaginationBar
-        page={page}
-        size={pageSize}
-        totalElements={filteredTransactions.length}
-        onPageChange={setPage}
-        onSizeChange={(s) => {
-          setPageSize(s);
-          setPage(0);
-        }}
-      />
-    </div>
+      {refundTarget && (
+        <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl border border-stone-200 shadow-2xl overflow-hidden text-xs">
+            <div className="px-6 py-4 border-b border-stone-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-stone-900">Xác nhận Hoàn tiền Giao dịch</h3>
+                <p className="text-stone-500 mt-0.5 font-mono">{refundTarget.transactionRef}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRefundTarget(null)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmRefund} className="p-6 space-y-4">
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                <div className="font-bold text-amber-950">
+                  Đơn hàng: {refundTarget.orderCode} • Số tiền hoàn: {formatVnd(refundTarget.amountVnd)}
+                </div>
+                <p className="text-amber-900">
+                  Thao tác này sẽ chuyển đơn hàng sang trạng thái REFUNDED, hoàn lại tồn kho sản phẩm và ghi nhận Audit Log.
+                </p>
+              </div>
+              <div>
+                <label className="font-bold text-stone-700 block mb-1">
+                  Lý do hoàn tiền (tùy chọn)
+                </label>
+                <textarea
+                  rows={3}
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="VD: Khách yêu cầu hủy trước khi rang / Thanh toán trùng..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRefundTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-stone-700 font-bold"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRefunding}
+                  className="px-5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:bg-stone-300 text-white font-bold"
+                >
+                  {isRefunding ? 'Đang hoàn tiền...' : 'Xác nhận Hoàn tiền'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
   );
 };
-
