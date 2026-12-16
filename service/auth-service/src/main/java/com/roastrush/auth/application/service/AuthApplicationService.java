@@ -42,6 +42,7 @@ public class AuthApplicationService {
     private final PasswordResetOtpRepository passwordResetOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final EmailNotificationService emailNotificationService;
 
     @Value("${app.jwt.refresh-expiration-ms:604800000}")
     private long refreshExpirationMs;
@@ -182,6 +183,7 @@ public class AuthApplicationService {
         if (userOpt.isEmpty()) {
             return null;
         }
+        UserEntity user = userOpt.get();
         String otp = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
         passwordResetOtpRepository.save(PasswordResetOtpEntity.builder()
                 .id("otp-" + UUID.randomUUID().toString().substring(0, 8))
@@ -190,7 +192,7 @@ public class AuthApplicationService {
                 .expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES))
                 .used(false)
                 .build());
-        log.info("Password reset OTP generated for email={} otp={}", normalizedEmail, otp);
+        emailNotificationService.sendPasswordResetOtpEmail(user.getEmail(), user.getFullName(), otp);
         return otp;
     }
 
