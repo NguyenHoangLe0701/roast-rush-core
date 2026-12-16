@@ -54,6 +54,16 @@ app:
   services:
     order-url: ${ORDER_SERVICE_URL:http://localhost:8083}
     auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+  payment:
+    vnpay-tmn-code: ${VNPAY_TMN_CODE:ROASTRUSH01}
+    vnpay-pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    vnpay-hmac-secret: ${VNPAY_HMAC_SECRET:roastrush_vnpay_local_sandbox_verification_passphrase_2026}
+    momo-hmac-secret: ${MOMO_HMAC_SECRET:roastrush_momo_local_sandbox_verification_passphrase_2026}
+    vietqr-bank-id: ${VIETQR_BANK_ID:VCB}
+    vietqr-account-no: ${VIETQR_ACCOUNT_NO:1029384756}
+    vietqr-account-name: ${VIETQR_ACCOUNT_NAME:CTCP CA PHE DAC SAN ROASTRUSH}
+    vietqr-webhook-token: ${VIETQR_WEBHOOK_TOKEN:roastrush_vietqr_sepay_webhook_token_2026}
+    return-url: ${PAYMENT_RETURN_URL:http://localhost:5173/orders}
 
 resilience4j:
   circuitbreaker:
@@ -66,16 +76,6 @@ resilience4j:
         slidingWindowSize: 10
         failureRateThreshold: 50
         waitDurationInOpenState: 15s
-  payment:
-    vnpay-tmn-code: ${VNPAY_TMN_CODE:ROASTRUSH01}
-    vnpay-pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-    vnpay-hmac-secret: ${VNPAY_HMAC_SECRET:roastrush_vnpay_local_sandbox_verification_passphrase_2026}
-    momo-hmac-secret: ${MOMO_HMAC_SECRET:roastrush_momo_local_sandbox_verification_passphrase_2026}
-    vietqr-bank-id: ${VIETQR_BANK_ID:VCB}
-    vietqr-account-no: ${VIETQR_ACCOUNT_NO:1029384756}
-    vietqr-account-name: ${VIETQR_ACCOUNT_NAME:CTCP CA PHE DAC SAN ROASTRUSH}
-    vietqr-webhook-token: ${VIETQR_WEBHOOK_TOKEN:roastrush_vietqr_sepay_webhook_token_2026}
-    return-url: ${PAYMENT_RETURN_URL:http://localhost:5173/orders}
 
 ---
 spring:

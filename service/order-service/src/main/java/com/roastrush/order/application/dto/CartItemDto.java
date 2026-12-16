@@ -1,5 +1,6 @@
 package com.roastrush.order.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.roastrush.order.domain.entity.UserCartItemEntity;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -21,6 +22,7 @@ public class CartItemDto {
     private String grindOption;
     private int quantity;
     private long unitPriceVnd;
+    @JsonProperty("isFlashSaleApplied")
     private boolean isFlashSaleApplied;
     private String flashSaleItemId;
     private long subtotalVnd;
