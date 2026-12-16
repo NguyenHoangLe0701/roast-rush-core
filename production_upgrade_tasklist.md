@@ -37,8 +37,8 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **7** | **7.2** | Xuất CSV phía Server, Thông báo Admin thật, Retry Outbox & Duyệt đánh giá | `[x]` | `feat(admin-tools): bổ sung xuất csv server, thông báo admin thật và kiểm duyệt` |
 | **8** | **8.1** | Xóa hẳn `mockData.ts`, Code-splitting Admin, trang 404 & Error Boundary | `[x]` | `refactor(frontend-prod): xóa bỏ mockdata, tối ưu bundle và hoàn thiện xử lý lỗi` |
 | **8** | **8.2** | Docker volume lưu ảnh bền vững, kích hoạt Flyway prod & cấu hình CORS env | `[x]` | `chore(infra): cấu hình volume lưu ảnh, kích hoạt flyway và cors cho production` |
-| **9** | **9.1** | Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ) | `[ ]` | `feat(messaging): chuyển xử lý thanh toán và gửi email sang kafka event-driven` |
-| **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[ ]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
+| **9** | **9.1** | Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ) | `[x]` | `feat(messaging): chuyển xử lý thanh toán và gửi email sang kafka event-driven` |
+| **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[x]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
 | **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[ ]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
 | **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, xác thực Email đăng ký & Security Headers | `[ ]` | `security(hardening): tách database độc lập, xác thực email và siết bảo mật production` |
 | **11** | **11.1** | Distributed Tracing (OpenTelemetry) & Log JSON tập trung (Loki / Tempo) | `[ ]` | `feat(observability): tích hợp opentelemetry tracing và chuẩn hóa log json tập trung` |
@@ -436,14 +436,14 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 9 — Kiến trúc Bất đồng bộ (Event-Driven) & Chống Sập Dây Chuyền (Resilience)
 
-### - [ ] Task 9.1: Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ)
-- [ ] Phát sự kiện `order.paid`, `order.cod-confirmed`, `order.refunded`, `order.expired` từ bảng Outbox lên Kafka/Redpanda thay cho gọi HTTP đồng bộ giữa `payment-service`, `order-service` và `auth-service`.
-- [ ] Cài đặt Consumer idempotent kèm cơ chế Retry theo cấp số nhân và Dead-Letter Queue (DLQ) để không mất sự kiện cộng điểm thành viên hoặc gửi email.
+### - [x] Task 9.1: Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ)
+- [x] Phát sự kiện `order.paid`, `order.cod-confirmed`, `order.refunded`, `order.expired` từ bảng Outbox lên Kafka/Redpanda thay cho gọi HTTP đồng bộ giữa `payment-service`, `order-service` và `auth-service`.
+- [x] Cài đặt Consumer idempotent kèm cơ chế Retry theo cấp số nhân và Dead-Letter Queue (DLQ) để không mất sự kiện cộng điểm thành viên hoặc gửi email.
 
-### - [ ] Task 9.2: Resilience4j, Distributed Rate Limiter tại Gateway & Redis Cache
-- [ ] Tích hợp Resilience4j (`CircuitBreaker`, `TimeLimiter`, `Bulkhead`) cho toàn bộ `RestClient` liên service.
-- [ ] Cấu hình **Redis Token-Bucket Rate Limiter** tại `api-gateway` cho `/api/v1/orders/reserve`, `/api/v1/flash-sales/**`, `/api/v1/auth/**` thay bộ đếm in-memory.
-- [ ] Thêm Redis Cache + Cache Invalidation cho danh mục sản phẩm (`GET /api/v1/products`) khi Admin thêm/sửa sản phẩm hoặc đổi tồn kho.
+### - [x] Task 9.2: Resilience4j, Distributed Rate Limiter tại Gateway & Redis Cache
+- [x] Tích hợp Resilience4j (`CircuitBreaker`, `TimeLimiter`, `Bulkhead`) cho toàn bộ `RestClient` liên service.
+- [x] Cấu hình **Redis Token-Bucket Rate Limiter** tại `api-gateway` cho `/api/v1/orders/reserve`, `/api/v1/flash-sales/**`, `/api/v1/auth/**` thay bộ đếm in-memory.
+- [x] Thêm Redis Cache + Cache Invalidation cho danh mục sản phẩm (`GET /api/v1/products`) khi Admin thêm/sửa sản phẩm hoặc đổi tồn kho.
 
 ---
 
