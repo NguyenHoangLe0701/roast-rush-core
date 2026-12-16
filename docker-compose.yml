@@ -21,7 +21,17 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+07:00
       - --transaction-isolation=READ-COMMITTED
-    volumes:
+      mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: roastrush-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - roastrush-net
+
+volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
@@ -47,7 +57,17 @@ services:
       --appendonly yes
       --requirepass ${REDIS_PASSWORD:-roastrush_redis_2026}
       --notify-keyspace-events Ex
-    volumes:
+      mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: roastrush-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - roastrush-net
+
+volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-roastrush_redis_2026}", "ping"]
@@ -81,7 +101,17 @@ services:
       # Auto create topics & Retention
       - KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true
       - KAFKA_CFG_NUM_PARTITIONS=3
-    volumes:
+      mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: roastrush-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - roastrush-net
+
+volumes:
       - kafka_data:/bitnami/kafka
     healthcheck:
       test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list"]
@@ -137,6 +167,14 @@ services:
       APP_JWT_EXPIRATION_MS: ${APP_JWT_EXPIRATION_MS:-900000}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@roastrush.vn}
       INTERSERVICE_ENABLED: "true"
       ORDER_SERVICE_URL: http://order-service:8083
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
@@ -263,6 +301,16 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8084
       APP_JWT_SECRET: ${APP_JWT_SECRET:-roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
       GATEWAY_ENFORCE_ADMIN_RBAC: ${GATEWAY_ENFORCE_ADMIN_RBAC:-true}
+    networks:
+      - roastrush-net
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: roastrush-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
     networks:
       - roastrush-net
 
