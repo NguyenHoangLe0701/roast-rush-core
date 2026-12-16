@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:roastrush_redis_2026}
   cloud:
     gateway:
       globalcors:
@@ -42,8 +47,14 @@ app:
     secret: ${APP_JWT_SECRET:roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
   gateway:
     enforce-admin-rbac: ${GATEWAY_ENFORCE_ADMIN_RBAC:true}
+    rate-limit:
+      enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+      redis-enabled: ${GATEWAY_RATE_LIMIT_REDIS_ENABLED:false}
 
 management:
+  health:
+    redis:
+      enabled: ${GATEWAY_RATE_LIMIT_REDIS_ENABLED:false}
   endpoints:
     web:
       exposure:

@@ -15,6 +15,15 @@ spring:
     show-sql: false
   flyway:
     enabled: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: roastrush-order-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.roastrush.common.event
 
 management:
   endpoints:
@@ -25,9 +34,20 @@ management:
 app:
   interservice:
     enabled: ${INTERSERVICE_ENABLED:false}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
   services:
     product-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
     payment-url: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      productService:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
+        permittedNumberOfCallsInHalfOpenState: 3
 
 ---
 spring:

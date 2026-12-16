@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.common.security.InternalServiceAuthFilter;
 import com.roastrush.payment.domain.model.PaymentErrorCode;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -37,15 +38,18 @@ public class DownstreamSettlementClient {
     ) {
         this.enabled = enabled;
         this.internalSecret = internalSecret;
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(3000);
+        requestFactory.setReadTimeout(5000);
         this.orderClient = enabled
                 ? RestClient.builder()
-                        .requestFactory(new SimpleClientHttpRequestFactory())
+                        .requestFactory(requestFactory)
                         .baseUrl(orderServiceUrl)
                         .build()
                 : null;
         this.authClient = enabled
                 ? RestClient.builder()
-                        .requestFactory(new SimpleClientHttpRequestFactory())
+                        .requestFactory(requestFactory)
                         .baseUrl(authServiceUrl)
                         .build()
                 : null;
@@ -57,6 +61,7 @@ public class DownstreamSettlementClient {
 
     public record OrderSummary(String orderCode, String userId, String status, long totalPayableVnd) {}
 
+    @CircuitBreaker(name = "orderService")
     public Optional<OrderSummary> fetchOrderForPayment(String orderCode) {
         if (!enabled || !StringUtils.hasText(orderCode)) {
             return Optional.empty();
@@ -89,6 +94,7 @@ public class DownstreamSettlementClient {
         }
     }
 
+    @CircuitBreaker(name = "orderService")
     public boolean notifyOrderPaid(String orderCode) {
         if (!enabled || !StringUtils.hasText(orderCode)) {
             return true;
@@ -123,6 +129,7 @@ public class DownstreamSettlementClient {
         }
     }
 
+    @CircuitBreaker(name = "authService")
     public boolean notifyCustomerPurchase(String userId, long amountVnd) {
         if (!enabled || !StringUtils.hasText(userId) || amountVnd <= 0) {
             return true;

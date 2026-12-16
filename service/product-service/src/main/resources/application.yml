@@ -28,6 +28,8 @@ spring:
 app:
   flashsale:
     redis-enabled: ${FLASHSALE_REDIS_ENABLED:false}
+  cache:
+    redis-enabled: ${CACHE_REDIS_ENABLED:false}
   uploads:
     dir: ${PRODUCT_UPLOAD_DIR:./uploads/products}
   interservice:

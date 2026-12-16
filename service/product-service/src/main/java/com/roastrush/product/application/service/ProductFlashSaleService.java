@@ -17,6 +17,7 @@ import com.roastrush.product.domain.repository.FlashSaleItemRepository;
 import com.roastrush.product.domain.repository.ProductRepository;
 import com.roastrush.product.domain.repository.ProductSkuRepository;
 import com.roastrush.product.domain.repository.VoucherRepository;
+import com.roastrush.product.infrastructure.cache.ProductCatalogCacheService;
 import com.roastrush.product.infrastructure.engine.FlashSaleLuaEngine;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -52,10 +53,17 @@ public class ProductFlashSaleService {
     private final FlashSaleItemRepository flashSaleItemRepository;
     private final VoucherRepository voucherRepository;
     private final FlashSaleLuaEngine luaEngine;
+    private final ProductCatalogCacheService catalogCacheService;
 
     @Transactional(readOnly = true)
     public List<ProductDto> listProducts() {
-        return mapProductDtosWithSkus(productRepository.findByActiveTrue());
+        Optional<List<ProductDto>> cached = catalogCacheService.getCachedActiveProducts();
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+        List<ProductDto> fresh = mapProductDtosWithSkus(productRepository.findByActiveTrue());
+        catalogCacheService.cacheActiveProducts(fresh);
+        return fresh;
     }
 
     @Transactional(readOnly = true)
@@ -169,6 +177,7 @@ public class ProductFlashSaleService {
                 .active(true)
                 .build();
         productSkuRepository.save(defaultSku);
+        catalogCacheService.evictCatalogCache();
 
         return toProductDto(saved);
     }
@@ -207,7 +216,9 @@ public class ProductFlashSaleService {
             productSkuRepository.save(primary);
         }
 
-        return toProductDto(productRepository.save(entity));
+        ProductDto dto = toProductDto(productRepository.save(entity));
+        catalogCacheService.evictCatalogCache();
+        return dto;
     }
 
     @Transactional
@@ -221,7 +232,9 @@ public class ProductFlashSaleService {
             primary.setAvailableStock(availableStock);
             productSkuRepository.save(primary);
         }
-        return toProductDto(productRepository.save(entity));
+        ProductDto dto = toProductDto(productRepository.save(entity));
+        catalogCacheService.evictCatalogCache();
+        return dto;
     }
 
     @Transactional
@@ -229,7 +242,9 @@ public class ProductFlashSaleService {
         ProductEntity entity = productRepository.findById(productId)
                 .orElseThrow(() -> new AppException(ProductErrorCode.PRODUCT_NOT_FOUND));
         entity.setActive(false);
-        return toProductDto(productRepository.save(entity));
+        ProductDto dto = toProductDto(productRepository.save(entity));
+        catalogCacheService.evictCatalogCache();
+        return dto;
     }
 
     @Transactional
@@ -254,6 +269,7 @@ public class ProductFlashSaleService {
                 .build();
         productSkuRepository.save(sku);
         syncProductSummaryFromSkus(product);
+        catalogCacheService.evictCatalogCache();
         return toProductDto(product);
     }
 
@@ -272,6 +288,7 @@ public class ProductFlashSaleService {
         if (req.getActive() != null) sku.setActive(req.getActive());
         productSkuRepository.save(sku);
         syncProductSummaryFromSkus(product);
+        catalogCacheService.evictCatalogCache();
         return toProductDto(product);
     }
 
@@ -291,6 +308,7 @@ public class ProductFlashSaleService {
         productSkuRepository.delete(sku);
         productSkuRepository.flush();
         syncProductSummaryFromSkus(product);
+        catalogCacheService.evictCatalogCache();
         return toProductDto(product);
     }
 
@@ -756,6 +774,7 @@ public class ProductFlashSaleService {
                 );
             }
             syncProductSummaryFromSkus(product);
+            catalogCacheService.evictCatalogCache();
             return toProductDto(product);
         }
 
@@ -767,6 +786,7 @@ public class ProductFlashSaleService {
                     "Sản phẩm \"" + product.getName() + "\" không đủ số lượng tồn kho."
             );
         }
+        catalogCacheService.evictCatalogCache();
         return toProductDto(productRepository.findById(product.getId()).orElse(product));
     }
 
@@ -779,11 +799,13 @@ public class ProductFlashSaleService {
                     .orElseThrow(() -> new AppException(ProductErrorCode.PRODUCT_NOT_FOUND));
             productSkuRepository.incrementStockAtomically(sku.getId(), request.getQuantity());
             syncProductSummaryFromSkus(product);
+            catalogCacheService.evictCatalogCache();
             return toProductDto(product);
         }
 
         ProductEntity product = resolveProductEntity(request.getSkuId(), request.getSkuCode());
         productRepository.incrementStockAtomically(product.getId(), request.getQuantity());
+        catalogCacheService.evictCatalogCache();
         return toProductDto(productRepository.findById(product.getId()).orElse(product));
     }
 

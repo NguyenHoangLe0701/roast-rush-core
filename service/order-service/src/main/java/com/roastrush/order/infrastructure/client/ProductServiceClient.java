@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.common.security.InternalServiceAuthFilter;
 import com.roastrush.order.domain.model.OrderErrorCode;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -40,15 +41,18 @@ public class ProductServiceClient {
     ) {
         this.enabled = enabled;
         this.internalSecret = internalSecret;
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(3000);
+        requestFactory.setReadTimeout(5000);
         this.productClient = enabled
                 ? RestClient.builder()
-                        .requestFactory(new SimpleClientHttpRequestFactory())
+                        .requestFactory(requestFactory)
                         .baseUrl(productServiceUrl)
                         .build()
                 : null;
         this.paymentClient = enabled
                 ? RestClient.builder()
-                        .requestFactory(new SimpleClientHttpRequestFactory())
+                        .requestFactory(requestFactory)
                         .baseUrl(paymentServiceUrl)
                         .build()
                 : null;
@@ -77,6 +81,7 @@ public class ProductServiceClient {
             String appliedVoucherCode
     ) {}
 
+    @CircuitBreaker(name = "productService")
     public Optional<PricingQuoteResult> quotePricing(
             List<Map<String, Object>> lineInputs,
             String voucherCode
@@ -190,6 +195,7 @@ public class ProductServiceClient {
         }
     }
 
+    @CircuitBreaker(name = "productService")
     public void reserveCatalogStock(String skuId, String skuCode, int quantity) {
         if (!enabled || quantity <= 0) {
             return;
