@@ -182,5 +182,61 @@ class PaymentWebhookIdempotencyTest {
                         .content("{\"reservationTtlMinutes\":15,\"freeShippingThresholdVnd\":500000,\"vnpayEnabled\":true,\"vnpayVerifyHmac\":true,\"momoEnabled\":true,\"momoVerifyHmac\":true}"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("5. Admin transactions pagination & refund flow transition SUCCESS -> REFUNDED once")
+    void adminTransactionsPaginationAndRefundFlow_succeed() throws Exception {
+        String orderCode = "RR-PAY-REFUND-5005";
+        String txRef = "VNPAY-REF-5005";
+        long amount = 560000L;
+        String key = "idem-pay-5005-refund";
+        String canonical = hmacSignatureService.buildCanonicalPayload(orderCode, txRef, amount);
+        String validSig = hmacSignatureService.sign(PaymentProvider.VNPAY, canonical);
+
+        PaymentWebhookRequest req = PaymentWebhookRequest.builder()
+                .orderCode(orderCode)
+                .transactionRef(txRef)
+                .providerTransactionNo("14589505")
+                .provider(PaymentProvider.VNPAY)
+                .amountVnd(amount)
+                .idempotencyKey(key)
+                .signature(validSig)
+                .build();
+
+        String webhookBody = mockMvc.perform(post("/api/v1/payments/webhook")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String txId = objectMapper.readTree(webhookBody).at("/data/transactionId").asText();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/payments/transactions")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("status", "SUCCESS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(2))
+                .andExpect(jsonPath("$.data.totalElements", org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        mockMvc.perform(post("/api/v1/admin/payments/{id}/refund", txId)
+                        .header("X-User-Id", "adm-01")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Khách hủy trước khi rang\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REFUNDED"));
+
+        mockMvc.perform(post("/api/v1/admin/payments/{id}/refund", txId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Double refund\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PAYMENT_CANNOT_REFUND"));
+    }
 }
 

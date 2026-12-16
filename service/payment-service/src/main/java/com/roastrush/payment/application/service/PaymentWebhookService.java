@@ -1,5 +1,6 @@
 package com.roastrush.payment.application.service;
 
+import com.roastrush.common.dto.PageResponse;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.payment.application.dto.*;
 import com.roastrush.payment.domain.entity.PaymentTransactionEntity;
@@ -13,10 +14,16 @@ import com.roastrush.payment.domain.repository.SettlementOutboxRepository;
 import com.roastrush.payment.domain.repository.SystemSettingsRepository;
 import com.roastrush.payment.infrastructure.client.DownstreamSettlementClient;
 import com.roastrush.payment.infrastructure.crypto.HmacSignatureService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +33,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -268,6 +277,65 @@ public class PaymentWebhookService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponse<PaymentTransactionEntity> listTransactionsPage(
+            int page,
+            int size,
+            String keyword,
+            PaymentProvider provider,
+            String statusFilter,
+            String sortBy
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Sort sort = switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "PROCESSED_DESC") {
+            case "AMOUNT_DESC" -> Sort.by(Sort.Direction.DESC, "amountVnd");
+            case "CREATED_DESC" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default -> Sort.by(Sort.Direction.DESC, "createdAt");
+        };
+        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+
+        Specification<PaymentTransactionEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (provider != null) {
+                predicates.add(cb.equal(root.get("provider"), provider));
+            }
+            if (StringUtils.hasText(statusFilter) && !"ALL".equalsIgnoreCase(statusFilter.trim())) {
+                String normalized = statusFilter.trim().toUpperCase(Locale.ROOT);
+                if ("PENDING".equals(normalized)) {
+                    predicates.add(root.get("status").in(PaymentStatus.INITIATED, PaymentStatus.PROCESSING));
+                } else {
+                    try {
+                        PaymentStatus parsed = PaymentStatus.valueOf(normalized);
+                        predicates.add(cb.equal(root.get("status"), parsed));
+                    } catch (IllegalArgumentException ignored) {
+                        // Ignore unknown filter value gracefully
+                    }
+                }
+            }
+            if (StringUtils.hasText(keyword)) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("orderCode")), pattern),
+                        cb.like(cb.lower(root.get("transactionRef")), pattern),
+                        cb.like(cb.lower(root.get("idempotencyKey")), pattern),
+                        cb.like(cb.lower(root.get("providerTransactionNo")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<PaymentTransactionEntity> result = paymentTransactionRepository.findAll(spec, pageable);
+        return PageResponse.of(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isLast()
+        );
+    }
+
+    @Transactional(readOnly = true)
     public PublicSettingsDto getPublicSettings() {
         SystemSettingsEntity s = loadSettings();
         return PublicSettingsDto.builder()
@@ -292,8 +360,51 @@ public class PaymentWebhookService {
     }
 
     @Transactional
+    public PaymentTransactionEntity refundTransaction(
+            String transactionId,
+            String reason,
+            String actorId,
+            String actorEmail
+    ) {
+        PaymentTransactionEntity tx = paymentTransactionRepository.findById(transactionId)
+                .orElseThrow(() -> new AppException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+
+        if (tx.getStatus() != PaymentStatus.SUCCESS) {
+            throw new AppException(PaymentErrorCode.PAYMENT_CANNOT_REFUND);
+        }
+
+        PaymentStatus previousStatus = tx.getStatus();
+        tx.setStatus(PaymentStatus.REFUNDED);
+        tx.setProcessedAt(Instant.now());
+        PaymentTransactionEntity saved = paymentTransactionRepository.save(tx);
+
+        downstreamSettlementClient.notifyOrderRefunded(saved.getOrderCode());
+        String detailReason = StringUtils.hasText(reason) ? " (Lý do: " + reason.trim() + ")" : "";
+        downstreamSettlementClient.recordAuditLog(
+                actorId,
+                actorEmail,
+                "PAYMENT_REFUNDED",
+                "PAYMENT",
+                saved.getId(),
+                "Hoàn tiền giao dịch " + saved.getTransactionRef() + " cho đơn " + saved.getOrderCode() + detailReason,
+                "status=" + previousStatus + ",amountVnd=" + saved.getAmountVnd(),
+                "status=REFUNDED"
+        );
+        return saved;
+    }
+
+    @Transactional
     public SystemSettingsDto updateSettings(SystemSettingsDto dto) {
+        return updateSettings(dto, null, null);
+    }
+
+    @Transactional
+    public SystemSettingsDto updateSettings(SystemSettingsDto dto, String actorId, String actorEmail) {
         SystemSettingsEntity s = loadSettings();
+        String before = "ttl=" + s.getReservationTtlMinutes()
+                + ",freeShip=" + s.getFreeShippingThresholdVnd()
+                + ",vnpay=" + s.isVnpayEnabled()
+                + ",momo=" + s.isMomoEnabled();
         s.setReservationTtlMinutes(Math.max(1, Math.min(60, dto.getReservationTtlMinutes())));
         s.setFreeShippingThresholdVnd(Math.max(0L, dto.getFreeShippingThresholdVnd()));
         s.setVnpayEnabled(dto.isVnpayEnabled());
@@ -301,6 +412,21 @@ public class PaymentWebhookService {
         s.setMomoEnabled(dto.isMomoEnabled());
         s.setMomoVerifyHmac(dto.isMomoVerifyHmac());
         systemSettingsRepository.save(s);
+
+        String after = "ttl=" + s.getReservationTtlMinutes()
+                + ",freeShip=" + s.getFreeShippingThresholdVnd()
+                + ",vnpay=" + s.isVnpayEnabled()
+                + ",momo=" + s.isMomoEnabled();
+        downstreamSettlementClient.recordAuditLog(
+                actorId,
+                actorEmail,
+                "SETTINGS_UPDATED",
+                "SETTINGS",
+                SystemSettingsEntity.DEFAULT_ID,
+                "Cập nhật cấu hình vận hành & cổng thanh toán hệ thống",
+                before,
+                after
+        );
         return getSettings();
     }
 

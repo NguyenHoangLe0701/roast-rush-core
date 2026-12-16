@@ -124,4 +124,56 @@ public class DownstreamSettlementClient {
             return false;
         }
     }
+
+    public boolean notifyOrderRefunded(String orderCode) {
+        if (!enabled || !StringUtils.hasText(orderCode)) {
+            return true;
+        }
+        try {
+            orderClient.post()
+                    .uri("/api/v1/internal/orders/{orderCode}/mark-refunded", orderCode)
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to notify order-service mark-refunded for {}: {}", orderCode, ex.getMessage());
+            return false;
+        }
+    }
+
+    public void recordAuditLog(
+            String actorId,
+            String actorEmail,
+            String action,
+            String targetType,
+            String targetId,
+            String summary,
+            String beforeValue,
+            String afterValue
+    ) {
+        if (!enabled) {
+            return;
+        }
+        try {
+            orderClient.post()
+                    .uri("/api/v1/internal/audit-logs")
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "actorId", StringUtils.hasText(actorId) ? actorId : "admin",
+                            "actorEmail", StringUtils.hasText(actorEmail) ? actorEmail : "admin@roastrush.vn",
+                            "action", action,
+                            "targetType", targetType,
+                            "targetId", targetId,
+                            "summary", summary,
+                            "beforeValue", beforeValue != null ? beforeValue : "",
+                            "afterValue", afterValue != null ? afterValue : ""
+                    ))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            log.warn("Failed to send audit log {} for target {}: {}", action, targetId, ex.getMessage());
+        }
+    }
 }
