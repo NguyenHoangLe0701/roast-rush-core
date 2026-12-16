@@ -39,6 +39,11 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.ok(msg, response));
     }
 
+    @GetMapping("/settings/public")
+    public ResponseEntity<ApiResponse<PublicSettingsDto>> getPublicSettings() {
+        return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.getPublicSettings()));
+    }
+
     @GetMapping("/admin/payments/transactions")
     public ResponseEntity<ApiResponse<List<PaymentTransactionEntity>>> listTransactions() {
         return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.listTransactions()));

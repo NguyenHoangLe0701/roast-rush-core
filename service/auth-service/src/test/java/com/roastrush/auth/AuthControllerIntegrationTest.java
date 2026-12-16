@@ -38,6 +38,23 @@ class AuthControllerIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    private static final String INTERNAL_SECRET = "roastrush-local-internal-dev";
+
+    private String loginAndGetJwt(String email, String password) throws Exception {
+        LoginRequest loginReq = LoginRequest.builder()
+                .email(email)
+                .password(password)
+                .build();
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .at("/data/accessToken")
+                .asText();
+    }
+
     @Test
     @DisplayName("1. Register new user returns JWT and syncs user into Admin Customer CRM list")
     void registerNewUser_returnsJwtAndAppearsInAdminCustomers() throws Exception {
@@ -58,7 +75,9 @@ class AuthControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.user.email").value(email))
                 .andExpect(jsonPath("$.data.user.memberTier").value("MEMBER"));
 
-        mockMvc.perform(get("/api/v1/admin/customers"))
+        String adminJwt = loginAndGetJwt("admin@roastrush.vn", "admin123456");
+        mockMvc.perform(get("/api/v1/admin/customers")
+                        .header("Authorization", "Bearer " + adminJwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[?(@.email == '" + email + "')].name").exists());
@@ -140,7 +159,9 @@ class AuthControllerIntegrationTest {
                 .status(AccountStatus.LOCKED)
                 .build();
 
+        String adminJwt = loginAndGetJwt("admin@roastrush.vn", "admin123456");
         mockMvc.perform(patch("/api/v1/admin/customers/{id}/tier-status", userId)
+                        .header("Authorization", "Bearer " + adminJwt)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(lockReq)))
                 .andExpect(status().isOk())
@@ -204,15 +225,33 @@ class AuthControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("7. Internal purchase recording accumulates totalSpent and auto-upgrades MEMBER to GOLD")
+    @DisplayName("7. Internal purchase recording requires X-Internal-Secret and auto-upgrades MEMBER to GOLD")
     void recordPurchase_accumulatesSpendAndUpgradesTier() throws Exception {
         mockMvc.perform(post("/api/v1/internal/customers/cus-08/purchases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountVnd\": 1500000}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/internal/customers/cus-08/purchases")
+                        .header("X-Internal-Secret", INTERNAL_SECRET)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amountVnd\": 1500000}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.ordersCount").value(2))
                 .andExpect(jsonPath("$.data.totalSpent").value(2180000))
                 .andExpect(jsonPath("$.data.tier").value("GOLD"));
+    }
+
+    @Test
+    @DisplayName("8. Admin CRM endpoints block unauthenticated (401) and CUSTOMER JWT (403)")
+    void adminCustomers_enforcesAdminRole() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/customers"))
+                .andExpect(status().isUnauthorized());
+
+        String customerJwt = loginAndGetJwt("minhquan@roastrush.vn", "12345678");
+        mockMvc.perform(get("/api/v1/admin/customers")
+                        .header("Authorization", "Bearer " + customerJwt))
+                .andExpect(status().isForbidden());
     }
 }
 

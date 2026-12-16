@@ -133,6 +133,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/roast_rush_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-roastrush_user}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-roastrush_pass_2026}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
+      app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
 
@@ -162,6 +164,7 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-roastrush_redis_2026}
       FLASHSALE_REDIS_ENABLED: "true"
+      app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
 
@@ -189,6 +192,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-roastrush_pass_2026}
       INTERSERVICE_ENABLED: "true"
       PRODUCT_SERVICE_URL: http://product-service:8082
+      app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
 
@@ -219,6 +223,7 @@ services:
       INTERSERVICE_ENABLED: "true"
       ORDER_SERVICE_URL: http://order-service:8083
       AUTH_SERVICE_URL: http://auth-service:8081
+      app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
 
@@ -244,6 +249,8 @@ services:
       PRODUCT_SERVICE_URL: http://product-service:8082
       ORDER_SERVICE_URL: http://order-service:8083
       PAYMENT_SERVICE_URL: http://payment-service:8084
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
+      GATEWAY_ENFORCE_ADMIN_RBAC: ${GATEWAY_ENFORCE_ADMIN_RBAC:-true}
     networks:
       - roastrush-net
 

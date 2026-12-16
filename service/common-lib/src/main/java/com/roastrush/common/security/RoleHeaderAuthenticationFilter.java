@@ -19,6 +19,7 @@ import java.util.List;
  */
 public class RoleHeaderAuthenticationFilter extends OncePerRequestFilter {
 
+    public static final String HEADER_USER_ID = "X-User-Id";
     public static final String HEADER_USER_EMAIL = "X-User-Email";
     public static final String HEADER_USER_ROLE = "X-User-Role";
 
@@ -29,12 +30,16 @@ public class RoleHeaderAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
+            String userId = request.getHeader(HEADER_USER_ID);
             String email = request.getHeader(HEADER_USER_EMAIL);
             String role = request.getHeader(HEADER_USER_ROLE);
-            if (StringUtils.hasText(email) && StringUtils.hasText(role)) {
+            if (StringUtils.hasText(role)) {
+                String principal = StringUtils.hasText(email)
+                        ? email
+                        : (StringUtils.hasText(userId) ? userId : "gateway-user");
                 String normalizedRole = role.startsWith("ROLE_") ? role : "ROLE_" + role;
                 var auth = new UsernamePasswordAuthenticationToken(
-                        email,
+                        principal,
                         null,
                         List.of(new SimpleGrantedAuthority(normalizedRole))
                 );

@@ -120,6 +120,17 @@ public class PaymentWebhookService {
     }
 
     @Transactional(readOnly = true)
+    public PublicSettingsDto getPublicSettings() {
+        SystemSettingsEntity s = loadSettings();
+        return PublicSettingsDto.builder()
+                .reservationTtlMinutes(s.getReservationTtlMinutes())
+                .freeShippingThresholdVnd(s.getFreeShippingThresholdVnd())
+                .vnpayEnabled(s.isVnpayEnabled())
+                .momoEnabled(s.isMomoEnabled())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
     public SystemSettingsDto getSettings() {
         SystemSettingsEntity s = loadSettings();
         return SystemSettingsDto.builder()

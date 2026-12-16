@@ -32,7 +32,7 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
-    @Value("${app.gateway.enforce-admin-rbac:false}")
+    @Value("${app.gateway.enforce-admin-rbac:true}")
     private boolean enforceAdminRbac;
 
     private SecretKey signingKey;
@@ -45,6 +45,11 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (path.startsWith("/api/v1/internal/")) {
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
+
         String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         String userId = null;
@@ -67,24 +72,43 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
             }
         }
 
-        if (enforceAdminRbac && path.startsWith("/api/v1/admin/") && !"ADMIN".equals(role)) {
-            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-            return exchange.getResponse().setComplete();
+        if (enforceAdminRbac && path.startsWith("/api/v1/admin/")) {
+            if (role == null) {
+                exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                return exchange.getResponse().setComplete();
+            }
+            if (!"ADMIN".equals(role)) {
+                exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+                return exchange.getResponse().setComplete();
+            }
         }
 
-        if (userId != null && email != null && role != null) {
-            final String fUserId = userId;
-            final String fEmail = email;
-            final String fRole = role;
-            ServerHttpRequest mutated = exchange.getRequest().mutate()
-                    .header("X-User-Id", fUserId)
-                    .header("X-User-Email", fEmail)
-                    .header("X-User-Role", fRole)
-                    .build();
-            return chain.filter(exchange.mutate().request(mutated).build());
+        if (path.equals("/api/v1/auth/me")
+                || path.startsWith("/api/v1/users/")
+                || path.equals("/api/v1/orders/my")) {
+            if (userId == null) {
+                exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                return exchange.getResponse().setComplete();
+            }
         }
 
-        return chain.filter(exchange);
+        final String fUserId = userId;
+        final String fEmail = email;
+        final String fRole = role;
+        ServerHttpRequest mutated = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-User-Email");
+                    headers.remove("X-User-Role");
+                    headers.remove("X-Internal-Secret");
+                    if (fUserId != null && fEmail != null && fRole != null) {
+                        headers.set("X-User-Id", fUserId);
+                        headers.set("X-User-Email", fEmail);
+                        headers.set("X-User-Role", fRole);
+                    }
+                })
+                .build();
+        return chain.filter(exchange.mutate().request(mutated).build());
     }
 
     @Override

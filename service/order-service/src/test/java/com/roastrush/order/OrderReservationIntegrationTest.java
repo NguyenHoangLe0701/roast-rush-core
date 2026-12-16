@@ -95,7 +95,9 @@ class OrderReservationIntegrationTest {
                 .expiresAt(Instant.now().minus(1, ChronoUnit.MINUTES))
                 .build());
 
-        mockMvc.perform(post("/api/v1/admin/reservations/sweep-expired"))
+        mockMvc.perform(post("/api/v1/admin/reservations/sweep-expired")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.expiredCount").value(1));
 
@@ -129,7 +131,9 @@ class OrderReservationIntegrationTest {
         String reservationId = dataNode.get("reservationId").asText();
         String orderCode = dataNode.get("orderCode").asText();
 
-        mockMvc.perform(post("/api/v1/admin/reservations/{id}/release", reservationId))
+        mockMvc.perform(post("/api/v1/admin/reservations/{id}/release", reservationId)
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("RELEASED"));
 
@@ -139,6 +143,8 @@ class OrderReservationIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/v1/admin/orders/bulk-status")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(bulkReq)))
                 .andExpect(status().isOk())
@@ -149,9 +155,16 @@ class OrderReservationIntegrationTest {
     }
 
     @Test
-    @DisplayName("4. Analytics overview & internal mark-paid callback work end-to-end")
+    @DisplayName("4. Analytics overview & internal mark-paid callback enforce RBAC and internal secret")
     void analyticsOverviewAndMarkPaid_succeed() throws Exception {
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/analytics/overview?range=7D"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/analytics/overview?range=7D")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Email", "minhquan@roastrush.vn"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/analytics/overview?range=7D")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.dailyRevenue").isArray())
                 .andExpect(jsonPath("$.data.originBreakdown").isArray());
@@ -174,6 +187,10 @@ class OrderReservationIntegrationTest {
         String orderCode = objectMapper.readTree(res.getResponse().getContentAsString()).at("/data/orderCode").asText();
 
         mockMvc.perform(post("/api/v1/internal/orders/{orderCode}/mark-paid", orderCode))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/internal/orders/{orderCode}/mark-paid", orderCode)
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAID"));
     }
@@ -217,7 +234,9 @@ class OrderReservationIntegrationTest {
         assertThat(reservationRepository.findById(reservationId).orElseThrow().getStatus())
                 .isEqualTo(ReservationStatus.RELEASED);
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/analytics/overview?range=7D"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/admin/analytics/overview?range=7D")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalRevenueVnd").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2200000)));
     }

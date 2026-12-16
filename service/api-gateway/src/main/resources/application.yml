@@ -37,13 +37,13 @@ spring:
         - id: payment-service-route
           uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
           predicates:
-            - Path=/api/v1/payments/**,/api/v1/admin/payments/**,/api/v1/admin/settings/**
+            - Path=/api/v1/payments/**,/api/v1/settings/**,/api/v1/admin/payments/**,/api/v1/admin/settings/**
 
 app:
   jwt:
     secret: ${APP_JWT_SECRET:roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
   gateway:
-    enforce-admin-rbac: ${GATEWAY_ENFORCE_ADMIN_RBAC:false}
+    enforce-admin-rbac: ${GATEWAY_ENFORCE_ADMIN_RBAC:true}
 
 management:
   endpoints:

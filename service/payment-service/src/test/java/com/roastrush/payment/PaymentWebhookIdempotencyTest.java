@@ -121,7 +121,7 @@ class PaymentWebhookIdempotencyTest {
     }
 
     @Test
-    @DisplayName("4. Payment initiation generates valid HMAC signature & Admin Settings persists updates")
+    @DisplayName("4. Payment initiation, public settings & RBAC on admin settings succeed")
     void initiatePaymentAndUpdateSettings_succeed() throws Exception {
         mockMvc.perform(post("/api/v1/payments/initiate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -130,7 +130,21 @@ class PaymentWebhookIdempotencyTest {
                 .andExpect(jsonPath("$.data.transactionRef").isNotEmpty())
                 .andExpect(jsonPath("$.data.signature").isNotEmpty());
 
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/settings/public"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.freeShippingThresholdVnd").isNumber())
+                .andExpect(jsonPath("$.data.vnpayEnabled").isBoolean());
+
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/settings")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Email", "minhquan@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationTtlMinutes\":20,\"freeShippingThresholdVnd\":600000,\"vnpayEnabled\":true,\"vnpayVerifyHmac\":true,\"momoEnabled\":false,\"momoVerifyHmac\":true}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/settings")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reservationTtlMinutes\":20,\"freeShippingThresholdVnd\":600000,\"vnpayEnabled\":true,\"vnpayVerifyHmac\":true,\"momoEnabled\":false,\"momoVerifyHmac\":true}"))
                 .andExpect(status().isOk())

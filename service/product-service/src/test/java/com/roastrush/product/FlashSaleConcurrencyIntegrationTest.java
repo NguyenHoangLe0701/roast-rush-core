@@ -170,7 +170,9 @@ class FlashSaleConcurrencyIntegrationTest {
     @Test
     @DisplayName("3. Warm-up Redis endpoint & voucher ROAST50K validation succeed")
     void warmupAndValidateVoucher_succeed() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/flash-sales/camp-geisha-2026/warmup-redis"))
+        mockMvc.perform(post("/api/v1/admin/flash-sales/camp-geisha-2026/warmup-redis")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.warmedItems").value(3));
 
@@ -188,9 +190,18 @@ class FlashSaleConcurrencyIntegrationTest {
     }
 
     @Test
-    @DisplayName("4. Admin can update product (PUT) and create/delete vouchers cleanly")
+    @DisplayName("4. Admin can update product (PUT) and create/delete vouchers cleanly; CUSTOMER receives 403")
     void adminUpdateProductAndVoucherLifecycle_succeed() throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/products/prod-01")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Email", "minhquan@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"availableStock\": 40, \"basePriceVnd\": 1290000}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/products/prod-01")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"availableStock\": 40, \"basePriceVnd\": 1290000}"))
                 .andExpect(status().isOk())
@@ -198,12 +209,16 @@ class FlashSaleConcurrencyIntegrationTest {
                 .andExpect(jsonPath("$.data.skus[0].basePriceVnd").value(1290000));
 
         mockMvc.perform(post("/api/v1/admin/vouchers")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"TESTVIP\",\"description\":\"Test\",\"discountType\":\"FIXED\",\"discountValue\":40000,\"minOrderVnd\":200000}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("TESTVIP"));
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/vouchers/TESTVIP"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/vouchers/TESTVIP")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk());
     }
 
@@ -226,6 +241,8 @@ class FlashSaleConcurrencyIntegrationTest {
                 + "\"skuCode\":\"KEN-AA-TEST\",\"basePriceVnd\":720000,\"availableStock\":12,"
                 + "\"shortDescription\":\"Blackcurrant & citrus\",\"tastingNotes\":[\"Blackcurrant\",\"Citrus\"]}";
         mockMvc.perform(post("/api/v1/admin/products")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())

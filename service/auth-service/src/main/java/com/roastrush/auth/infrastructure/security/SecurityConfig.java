@@ -1,14 +1,14 @@
 package com.roastrush.auth.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.roastrush.common.dto.ApiResponse;
-import com.roastrush.common.exception.AuthErrorCode;
-import jakarta.servlet.http.HttpServletResponse;
+import com.roastrush.common.security.InternalServiceAuthFilter;
+import com.roastrush.common.security.JsonSecurityHandlers;
+import com.roastrush.common.security.RoleHeaderAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -30,6 +30,9 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final ObjectMapper objectMapper;
+
+    @Value("${app.internal.secret:roastrush-local-internal-dev}")
+    private String internalSecret;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -55,18 +58,10 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                    response.setCharacterEncoding("UTF-8");
-                    objectMapper.writeValue(
-                            response.getWriter(),
-                            ApiResponse.error(
-                                    AuthErrorCode.AUTH_UNAUTHORIZED.getCode(),
-                                    AuthErrorCode.AUTH_UNAUTHORIZED.getMessage()
-                            )
-                    );
-                }))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(JsonSecurityHandlers.unauthorizedEntryPoint(objectMapper))
+                        .accessDeniedHandler(JsonSecurityHandlers.forbiddenHandler(objectMapper))
+                )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
@@ -74,13 +69,15 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/actuator/**",
                                 "/actuator/**",
-                                "/api/v1/admin/customers/**",
                                 "/api/v1/internal/**"
                         ).permitAll()
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/auth/me", "/api/v1/users/**").authenticated()
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(new InternalServiceAuthFilter(internalSecret, objectMapper), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new RoleHeaderAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }
