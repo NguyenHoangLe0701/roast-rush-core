@@ -15,9 +15,11 @@ import com.roastrush.payment.domain.repository.SystemSettingsRepository;
 import com.roastrush.payment.infrastructure.client.DownstreamSettlementClient;
 import com.roastrush.payment.infrastructure.crypto.HmacSignatureService;
 import com.roastrush.payment.infrastructure.crypto.VnPayGatewayHelper;
+import com.roastrush.payment.infrastructure.messaging.PaymentKafkaEventPublisher;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -58,6 +60,7 @@ public class PaymentWebhookService {
     private final HmacSignatureService hmacSignatureService;
     private final VnPayGatewayHelper vnPayGatewayHelper;
     private final DownstreamSettlementClient downstreamSettlementClient;
+    private final ObjectProvider<PaymentKafkaEventPublisher> kafkaPublisherProvider;
 
     @Value("${app.payment.vnpay-tmn-code:ROASTRUSH01}")
     private String vnpayTmnCode;
@@ -141,6 +144,7 @@ public class PaymentWebhookService {
                 downstreamSettlementClient.notifyOrderEmail(
                         resolvedUserId, request.getOrderCode(), authoritativeAmountVnd, "COD_CONFIRMED"
                 );
+                publishKafkaEvent("ORDER_COD_CONFIRMED", request.getOrderCode(), resolvedUserId, authoritativeAmountVnd);
             } else {
                 txRef = existingCodOpt.get().getTransactionRef();
                 authoritativeAmountVnd = existingCodOpt.get().getAmountVnd();
@@ -553,6 +557,7 @@ public class PaymentWebhookService {
             downstreamSettlementClient.notifyOrderEmail(
                     entry.getUserId(), entry.getOrderCode(), entry.getAmountVnd(), "PAID"
             );
+            publishKafkaEvent("ORDER_PAID", entry.getOrderCode(), entry.getUserId(), entry.getAmountVnd());
         } else {
             int nextAttempts = entry.getAttempts() + 1;
             entry.setAttempts(nextAttempts);
@@ -726,9 +731,12 @@ public class PaymentWebhookService {
         downstreamSettlementClient.notifyOrderRefunded(saved.getOrderCode());
         settlementOutboxRepository.findByOrderCode(saved.getOrderCode()).stream()
                 .findFirst()
-                .ifPresent(outbox -> downstreamSettlementClient.notifyOrderEmail(
-                        outbox.getUserId(), saved.getOrderCode(), saved.getAmountVnd(), "REFUNDED"
-                ));
+                .ifPresent(outbox -> {
+                    downstreamSettlementClient.notifyOrderEmail(
+                            outbox.getUserId(), saved.getOrderCode(), saved.getAmountVnd(), "REFUNDED"
+                    );
+                    publishKafkaEvent("ORDER_REFUNDED", saved.getOrderCode(), outbox.getUserId(), saved.getAmountVnd());
+                });
         String detailReason = StringUtils.hasText(reason) ? " (Lý do: " + reason.trim() + ")" : "";
         downstreamSettlementClient.recordAuditLog(
                 actorId,
@@ -794,6 +802,13 @@ public class PaymentWebhookService {
         };
         if (!enabled) {
             throw new AppException(PaymentErrorCode.PAYMENT_PROVIDER_DISABLED);
+        }
+    }
+
+    private void publishKafkaEvent(String eventType, String orderCode, String userId, long amountVnd) {
+        PaymentKafkaEventPublisher publisher = kafkaPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishOrderEvent(eventType, orderCode, userId, amountVnd);
         }
     }
 
