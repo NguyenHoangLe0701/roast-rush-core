@@ -33,7 +33,7 @@ spring:
         - id: order-service-route
           uri: ${ORDER_SERVICE_URL:http://localhost:8083}
           predicates:
-            - Path=/api/v1/orders/**,/api/v1/reservations/**,/api/v1/admin/orders/**,/api/v1/admin/reservations/**,/api/v1/admin/analytics/**
+            - Path=/api/v1/orders/**,/api/v1/reservations/**,/api/v1/admin/orders/**,/api/v1/admin/reservations/**,/api/v1/admin/analytics/**,/api/v1/admin/audit-logs/**
         - id: payment-service-route
           uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
           predicates:

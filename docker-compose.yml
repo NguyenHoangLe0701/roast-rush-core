@@ -137,6 +137,8 @@ services:
       APP_JWT_EXPIRATION_MS: ${APP_JWT_EXPIRATION_MS:-900000}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      INTERSERVICE_ENABLED: "true"
+      ORDER_SERVICE_URL: http://order-service:8083
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
@@ -167,6 +169,8 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-roastrush_redis_2026}
       FLASHSALE_REDIS_ENABLED: "true"
+      INTERSERVICE_ENABLED: "true"
+      ORDER_SERVICE_URL: http://order-service:8083
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
