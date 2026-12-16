@@ -67,5 +67,9 @@ public class UserEntity extends BaseEntity {
     @Column(name = "total_spent", nullable = false)
     @Builder.Default
     private long totalSpent = 0L;
+
+    @Column(name = "token_version", nullable = false)
+    @Builder.Default
+    private int tokenVersion = 0;
 }
 

@@ -7,6 +7,7 @@ import com.roastrush.auth.domain.entity.UserEntity;
 import com.roastrush.auth.domain.model.AccountStatus;
 import com.roastrush.auth.domain.model.MemberTier;
 import com.roastrush.auth.domain.model.UserRole;
+import com.roastrush.auth.domain.repository.RefreshTokenRepository;
 import com.roastrush.auth.domain.repository.UserRepository;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.common.exception.AuthErrorCode;
@@ -24,6 +25,7 @@ import java.util.UUID;
 public class CustomerCrmApplicationService {
 
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
@@ -70,6 +72,10 @@ public class CustomerCrmApplicationService {
 
         user.setMemberTier(request.getTier());
         user.setStatus(request.getStatus());
+        if (request.getStatus() == AccountStatus.LOCKED) {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+            refreshTokenRepository.revokeAllActiveByUserId(user.getId());
+        }
 
         UserEntity saved = userRepository.save(user);
         return CustomerMemberDto.from(saved);

@@ -17,7 +17,14 @@ import {
 import {
   formatVnd,
 } from '../data/mockData';
-import { generateIdempotencyKey } from '../lib/http/axiosClient';
+import {
+  clearAuthTokens,
+  generateIdempotencyKey,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  saveAuthTokens,
+  SESSION_EXPIRED_EVENT,
+} from '../lib/http/axiosClient';
 import { authApi } from '../features/auth/api/auth.api';
 import { adminApi, InitiatePaymentResponseDto } from '../features/admin/api/admin.api';
 import { AdminTab } from '../components/layout/admin/AdminSidebar';
@@ -180,7 +187,7 @@ interface RoastRushContextValue {
   setIsMiniCartOpen: (open: boolean) => void;
   // Auth & Profile
   currentUser: UserProfile | null;
-  loginUser: (email: string, password: string) => Promise<void>;
+  loginUser: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   registerUser: (fullName: string, email: string, phone: string, password: string) => Promise<void>;
   updateUserProfile: (updates: Partial<UserProfile>) => Promise<void>;
   logoutUser: () => void;
@@ -341,12 +348,9 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isMiniCartOpen, setIsMiniCartOpen] = useState<boolean>(false);
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('roastrush_access_token') : null;
+    const token = getStoredAccessToken();
     if (!token || token.startsWith('mock-jwt-')) {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('roastrush_access_token');
-        localStorage.removeItem('roastrush_user');
-      }
+      clearAuthTokens();
       return null;
     }
     return loadFromStorage<UserProfile | null>('roastrush_user', null);
@@ -599,7 +603,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let mounted = true;
     const bootstrap = async () => {
       await loadPublicStorefrontData();
-      const token = localStorage.getItem('roastrush_access_token');
+      const token = getStoredAccessToken();
       if (token && !token.startsWith('mock-jwt-')) {
         try {
           const res = await authApi.getMeApi();
@@ -614,15 +618,13 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch (err) {
           const apiErr = extractBackendApiError(err);
           if (mounted && (apiErr.isBackendError || (axios.isAxiosError(err) && err.response?.status === 401))) {
-            localStorage.removeItem('roastrush_access_token');
-            localStorage.removeItem('roastrush_user');
+            clearAuthTokens();
             setCurrentUser(null);
             setOrderHistory([]);
           }
         }
       } else {
-        localStorage.removeItem('roastrush_access_token');
-        localStorage.removeItem('roastrush_user');
+        clearAuthTokens();
         if (mounted) {
           setCurrentUser(null);
           setOrderHistory([]);
@@ -639,6 +641,24 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSessionExpired = () => {
+      clearAuthTokens();
+      setCurrentUser(null);
+      setOrderHistory([]);
+      setCustomers([]);
+      setPaymentTransactions([]);
+      setActiveReservation(null);
+      setAppliedVoucher(null);
+      localStorage.removeItem('roastrush_reservation');
+      showToast('warn', 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      setActivePage('LOGIN');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, []);
+
+  useEffect(() => {
     if (!authInitialized) return;
     if (activePage === 'ADMIN_DASHBOARD' && currentUser?.role !== 'ADMIN') {
       const target: ActivePage = currentUser ? 'HOME' : 'LOGIN';
@@ -650,12 +670,12 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [authInitialized, activePage, currentUser]);
 
-  const loginUser = async (email: string, password: string) => {
+  const loginUser = async (email: string, password: string, rememberMe = true) => {
     try {
-      const res = await authApi.loginApi({ email: email.trim(), password });
+      const res = await authApi.loginApi({ email: email.trim(), password, rememberMe });
       if (res.success && res.data) {
-        const { accessToken, user } = res.data;
-        localStorage.setItem('roastrush_access_token', accessToken);
+        const { accessToken, refreshToken, user } = res.data;
+        saveAuthTokens(accessToken, refreshToken, rememberMe);
         setCurrentUser(user);
         showToast('success', `Xin chào ${user.fullName}! Đăng nhập thành công.`);
         void refreshCustomersFromBackend(user);
@@ -688,8 +708,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         password,
       });
       if (res.success && res.data) {
-        const { accessToken, user } = res.data;
-        localStorage.setItem('roastrush_access_token', accessToken);
+        const { accessToken, refreshToken, user } = res.data;
+        saveAuthTokens(accessToken, refreshToken, true);
         setCurrentUser(user);
         await refreshCustomersFromBackend(user);
         showToast('success', `Đăng ký tài khoản thành công! Chào mừng ${user.fullName}.`);
@@ -818,14 +838,16 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const logoutUser = () => {
+    const refreshToken = getStoredRefreshToken();
+    const accessToken = getStoredAccessToken();
+    void authApi.logoutApi(refreshToken, accessToken).catch(() => {});
+    clearAuthTokens();
     setCurrentUser(null);
     setOrderHistory([]);
     setCustomers([]);
     setPaymentTransactions([]);
     setActiveReservation(null);
     setAppliedVoucher(null);
-    localStorage.removeItem('roastrush_access_token');
-    localStorage.removeItem('roastrush_user');
     localStorage.removeItem('roastrush_reservation');
     showToast('warn', 'Bạn đã đăng xuất khỏi hệ thống.');
     setActivePage('HOME');

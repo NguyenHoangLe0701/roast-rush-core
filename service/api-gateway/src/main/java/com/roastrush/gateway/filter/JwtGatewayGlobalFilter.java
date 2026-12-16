@@ -84,6 +84,7 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
         }
 
         if (path.equals("/api/v1/auth/me")
+                || path.equals("/api/v1/auth/logout")
                 || path.startsWith("/api/v1/users/")
                 || path.equals("/api/v1/orders/my")) {
             if (userId == null) {

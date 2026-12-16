@@ -19,5 +19,8 @@ public class LoginRequest {
 
     @NotBlank(message = "Mật khẩu không được để trống.")
     private String password;
+
+    @Builder.Default
+    private boolean rememberMe = true;
 }
 

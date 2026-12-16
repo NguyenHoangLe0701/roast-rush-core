@@ -19,7 +19,7 @@ public class JwtTokenProvider {
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
-    @Value("${app.jwt.expiration-ms:86400000}")
+    @Value("${app.jwt.expiration-ms:900000}")
     private long expirationMs;
 
     private SecretKey signingKey;
@@ -38,10 +38,15 @@ public class JwtTokenProvider {
                 .claim("email", user.getEmail())
                 .claim("role", user.getRole().name())
                 .claim("memberTier", user.getMemberTier().name())
+                .claim("tv", user.getTokenVersion())
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey)
                 .compact();
+    }
+
+    public long getExpirationSeconds() {
+        return Math.max(1L, expirationMs / 1000L);
     }
 
     public boolean validateToken(String token) {
@@ -59,6 +64,10 @@ public class JwtTokenProvider {
 
     public String getRoleFromToken(String token) {
         return parseClaims(token).get("role", String.class);
+    }
+
+    public Integer getTokenVersionFromToken(String token) {
+        return parseClaims(token).get("tv", Integer.class);
     }
 
     private Claims parseClaims(String token) {
