@@ -11,6 +11,8 @@ import com.roastrush.common.dto.ApiResponse;
 import com.roastrush.common.dto.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -49,6 +51,20 @@ public class AdminCustomerController {
         return ResponseEntity.ok(ApiResponse.ok(
                 customerCrmApplicationService.listCustomersPage(page, size, keyword, tier, status, sort)
         ));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportCustomersCsv(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) MemberTier tier,
+            @RequestParam(required = false) AccountStatus status,
+            @RequestParam(defaultValue = "SPENT_DESC") String sort
+    ) {
+        byte[] csvBytes = customerCrmApplicationService.exportCustomersCsv(keyword, tier, status, sort);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"roastrush-customers.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csvBytes);
     }
 
     @PostMapping

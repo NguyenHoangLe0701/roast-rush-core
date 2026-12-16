@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -56,14 +57,66 @@ public class CustomerCrmApplicationService {
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
-        Sort sort = switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "SPENT_DESC") {
+        Pageable pageable = PageRequest.of(safePage, safeSize, buildCustomerSort(sortBy));
+        Specification<UserEntity> spec = buildCustomerSpecification(keyword, tier, status);
+
+        Page<UserEntity> result = userRepository.findAll(spec, pageable);
+        List<CustomerMemberDto> content = result.getContent().stream()
+                .map(CustomerMemberDto::from)
+                .toList();
+        return PageResponse.of(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isLast()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportCustomersCsv(
+            String keyword,
+            MemberTier tier,
+            AccountStatus status,
+            String sortBy
+    ) {
+        List<UserEntity> users = userRepository.findAll(
+                buildCustomerSpecification(keyword, tier, status),
+                buildCustomerSort(sortBy)
+        );
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("Ma_KH,Ho_Ten,Email,So_Dien_Thoai,Dia_Chi,Hang_The,Trang_Thai,So_Don,Tong_Chi_Tieu_VND,Ngay_Tham_Gia\n");
+        for (UserEntity u : users) {
+            sb.append(csvCell(u.getId())).append(',')
+                    .append(csvCell(u.getFullName())).append(',')
+                    .append(csvCell(u.getEmail())).append(',')
+                    .append(csvCell(u.getPhone())).append(',')
+                    .append(csvCell(u.getDefaultAddress())).append(',')
+                    .append(csvCell(u.getMemberTier() != null ? u.getMemberTier().name() : "")).append(',')
+                    .append(csvCell(u.getStatus() != null ? u.getStatus().name() : "")).append(',')
+                    .append(u.getOrdersCount()).append(',')
+                    .append(u.getTotalSpent()).append(',')
+                    .append(csvCell(u.getCreatedAt() != null ? u.getCreatedAt().toString() : ""))
+                    .append('\n');
+        }
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private Sort buildCustomerSort(String sortBy) {
+        return switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "SPENT_DESC") {
             case "ORDERS_DESC" -> Sort.by(Sort.Direction.DESC, "ordersCount");
             case "JOINED_DESC" -> Sort.by(Sort.Direction.DESC, "createdAt");
             default -> Sort.by(Sort.Direction.DESC, "totalSpent");
         };
-        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+    }
 
-        Specification<UserEntity> spec = (root, query, cb) -> {
+    private Specification<UserEntity> buildCustomerSpecification(
+            String keyword,
+            MemberTier tier,
+            AccountStatus status
+    ) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("role"), UserRole.CUSTOMER));
             if (tier != null) {
@@ -84,19 +137,13 @@ public class CustomerCrmApplicationService {
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
 
-        Page<UserEntity> result = userRepository.findAll(spec, pageable);
-        List<CustomerMemberDto> content = result.getContent().stream()
-                .map(CustomerMemberDto::from)
-                .toList();
-        return PageResponse.of(
-                content,
-                result.getNumber(),
-                result.getSize(),
-                result.getTotalElements(),
-                result.getTotalPages(),
-                result.isLast()
-        );
+    private String csvCell(String raw) {
+        if (raw == null) {
+            return "\"\"";
+        }
+        return "\"" + raw.replace("\"", "\"\"") + "\"";
     }
 
     @Transactional
