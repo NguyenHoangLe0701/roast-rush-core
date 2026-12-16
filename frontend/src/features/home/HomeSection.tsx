@@ -14,10 +14,12 @@ import {
 import { useRoastRush } from '../../context/RoastRushContext';
 import { FlashSaleSection } from '../flash-sale/FlashSaleSection';
 import { ProductCard } from '../catalog/CatalogSection';
+import { storefrontApi } from '../storefront/api/storefront.api';
 
 export const HomeSection: React.FC = () => {
-  const { setActivePage, products } = useRoastRush();
+  const { setActivePage, products, showToast } = useRoastRush();
   const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [isSubscribing, setIsSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
 
   // Show top 3 Featured Products in a balanced 3-column grid matching Flash Sale cards
@@ -228,11 +230,22 @@ export const HomeSection: React.FC = () => {
           </div>
         ) : (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              if (!newsletterEmail.trim()) return;
-              setSubscribed(true);
-              setNewsletterEmail('');
+              if (!newsletterEmail.trim() || isSubscribing) return;
+              setIsSubscribing(true);
+              try {
+                const res = await storefrontApi.subscribeNewsletterApi(newsletterEmail.trim());
+                if (res.success) {
+                  setSubscribed(true);
+                  setNewsletterEmail('');
+                  showToast('success', 'Đã đăng ký nhận thông báo sớm Flash Sale thành công!');
+                }
+              } catch {
+                showToast('error', 'Email không hợp lệ hoặc không thể đăng ký lúc này.');
+              } finally {
+                setIsSubscribing(false);
+              }
             }}
             className="flex flex-col sm:flex-row gap-2.5 w-full lg:w-auto shrink-0"
           >
@@ -249,9 +262,10 @@ export const HomeSection: React.FC = () => {
             </div>
             <button
               type="submit"
-              className="h-11 px-6 rounded-full bg-amber-700 hover:bg-amber-600 text-white text-xs font-bold transition whitespace-nowrap"
+              disabled={isSubscribing}
+              className="h-11 px-6 rounded-full bg-amber-700 hover:bg-amber-600 disabled:bg-stone-500 text-white text-xs font-bold transition whitespace-nowrap"
             >
-              Đăng ký ngay
+              {isSubscribing ? 'Đang gửi...' : 'Đăng ký ngay'}
             </button>
           </form>
         )}
