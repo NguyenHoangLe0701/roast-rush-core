@@ -1,19 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
+  Boxes,
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  Flame,
   LogOut,
   RefreshCw,
   Search,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Store,
   User,
   X,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
+import { OrderStatus } from '../../../types/domain.types';
+import { adminApi } from '../../../features/admin/api/admin.api';
 import { AdminTab } from './AdminSidebar';
 
 interface AdminHeaderProps {
@@ -62,6 +68,11 @@ const TAB_LABELS: Record<AdminTab, { group: string; title: string; searchPlaceho
     title: 'Khách hàng thành viên',
     searchPlaceholder: 'Tìm tên hội viên, email, số điện thoại...',
   },
+  REVIEWS: {
+    group: 'Tài chính',
+    title: 'Kiểm duyệt Đánh giá & Bản tin',
+    searchPlaceholder: 'Tìm theo tên sản phẩm, tác giả hoặc email...',
+  },
   AUDIT_LOGS: {
     group: 'Hệ thống',
     title: 'Nhật ký thao tác quản trị',
@@ -83,19 +94,113 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   isSyncing = false,
   onSyncData,
 }) => {
-  const { currentUser, setActivePage, logoutUser } = useRoastRush();
+  const { currentUser, setActivePage, logoutUser, products, orderHistory, campaign } =
+    useRoastRush();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [outboxFailedCount, setOutboxFailedCount] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
+  const alertsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileMenuOpen(false);
       }
+      if (alertsRef.current && !alertsRef.current.contains(e.target as Node)) {
+        setAlertsOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (currentUser?.role !== 'ADMIN') return;
+    let cancelled = false;
+    adminApi
+      .getOutboxEntriesApi('FAILED')
+      .then((res) => {
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setOutboxFailedCount(res.data.length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.role, isSyncing]);
+
+  const operationalAlerts = useMemo(() => {
+    const alerts: Array<{
+      id: string;
+      tab: AdminTab;
+      title: string;
+      detail: string;
+      tone: 'rose' | 'amber';
+      icon: React.ReactNode;
+    }> = [];
+
+    const outOfOrLowStock = products.filter((p) => {
+      const totalStock = p.skus.reduce((sum, s) => sum + s.availableStock, 0);
+      return p.active && totalStock <= 5;
+    });
+    if (outOfOrLowStock.length > 0) {
+      alerts.push({
+        id: 'low-stock',
+        tab: 'PRODUCTS',
+        title: `${outOfOrLowStock.length} sản phẩm tồn kho thấp (≤ 5 túi)`,
+        detail: outOfOrLowStock
+          .slice(0, 2)
+          .map((p) => p.name)
+          .join(', '),
+        tone: 'amber',
+        icon: <Boxes className="w-4 h-4 text-amber-700 shrink-0" />,
+      });
+    }
+
+    const pendingProcessOrders = orderHistory.filter(
+      (o) => o.status === OrderStatus.PAID || o.status === OrderStatus.PENDING_PAYMENT
+    );
+    if (pendingProcessOrders.length > 0) {
+      alerts.push({
+        id: 'pending-orders',
+        tab: 'ORDERS',
+        title: `${pendingProcessOrders.length} đơn hàng đang chờ xử lý / xác nhận`,
+        detail: 'Kiểm tra và chuyển sang Đang rang & Đóng gói',
+        tone: 'amber',
+        icon: <ShoppingBag className="w-4 h-4 text-amber-800 shrink-0" />,
+      });
+    }
+
+    const lowFlashSale = campaign.items.filter((i) => i.remainingStock <= 3);
+    if (lowFlashSale.length > 0) {
+      alerts.push({
+        id: 'low-flash',
+        tab: 'FLASH_SALE',
+        title: `${lowFlashSale.length} suất Flash Sale sắp cạn kho`,
+        detail: lowFlashSale
+          .slice(0, 2)
+          .map((i) => `${i.productName} (${i.remainingStock})`)
+          .join(', '),
+        tone: 'amber',
+        icon: <Flame className="w-4 h-4 text-red-600 shrink-0" />,
+      });
+    }
+
+    if (outboxFailedCount > 0) {
+      alerts.push({
+        id: 'outbox-failed',
+        tab: 'PAYMENTS',
+        title: `${outboxFailedCount} bản ghi Settlement Outbox thất bại`,
+        detail: 'Cần vào tab Thanh toán để bấm Thử gửi lại (Retry)',
+        tone: 'rose',
+        icon: <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />,
+      });
+    }
+
+    return alerts;
+  }, [products, orderHistory, campaign.items, outboxFailedCount]);
 
   const currentMeta = TAB_LABELS[activeTab];
   const displayName = currentUser?.fullName || 'Quản Trị Viên';
@@ -179,15 +284,57 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           <ExternalLink className="w-3 h-3 text-stone-400 hidden lg:inline shrink-0" />
         </button>
 
-        {/* Notification Bell */}
-        <button
-          type="button"
-          className="relative w-9 h-9 rounded-xl bg-white hover:bg-stone-50 text-stone-600 border border-stone-200 inline-flex items-center justify-center transition shadow-sm shrink-0"
-          title="Thông báo hệ thống"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="w-2 h-2 rounded-full bg-red-500 ring-2 ring-white absolute top-1.5 right-1.5" />
-        </button>
+        {/* Operational Notification Bell */}
+        <div ref={alertsRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setAlertsOpen(!alertsOpen)}
+            className="relative w-9 h-9 rounded-xl bg-white hover:bg-stone-50 text-stone-600 border border-stone-200 inline-flex items-center justify-center transition shadow-sm"
+            title="Cảnh báo vận hành hệ thống"
+          >
+            <Bell className="w-4 h-4" />
+            {operationalAlerts.length > 0 && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center absolute -top-1 -right-1 ring-2 ring-white">
+                {operationalAlerts.length}
+              </span>
+            )}
+          </button>
+
+          {alertsOpen && (
+            <div className="absolute right-0 top-12 w-80 rounded-2xl bg-white border border-stone-200 shadow-xl py-2 z-50 text-xs">
+              <div className="px-4 py-2 border-b border-stone-100 flex items-center justify-between">
+                <span className="font-bold text-stone-900">Cảnh báo vận hành ({operationalAlerts.length})</span>
+                <span className="text-[10px] text-stone-400">Dữ liệu thời gian thực</span>
+              </div>
+
+              {operationalAlerts.length === 0 ? (
+                <div className="px-4 py-6 text-center text-stone-400">
+                  Hệ thống đang ổn định, không có cảnh báo tồn kho hay lỗi đồng bộ.
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-100 max-h-72 overflow-y-auto">
+                  {operationalAlerts.map((al) => (
+                    <button
+                      key={al.id}
+                      type="button"
+                      onClick={() => {
+                        setAlertsOpen(false);
+                        setActiveTab?.(al.tab);
+                      }}
+                      className="w-full px-4 py-3 text-left hover:bg-stone-50 flex items-start gap-3 transition"
+                    >
+                      <div className="mt-0.5">{al.icon}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-stone-900 leading-snug">{al.title}</div>
+                        <div className="text-[11px] text-stone-500 mt-0.5 line-clamp-2">{al.detail}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="h-5 w-px bg-stone-200 hidden sm:block shrink-0" />
 

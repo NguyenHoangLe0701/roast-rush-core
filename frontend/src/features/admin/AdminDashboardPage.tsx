@@ -4,7 +4,7 @@ import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
 import { Order, OrderStatus } from '../../types/domain.types';
 import { AdminLayout } from '../../components/layout/admin/AdminLayout';
-import { checkBackendHealth } from './api/admin.api';
+import { adminApi, checkBackendHealth } from './api/admin.api';
 import { AdminOverviewTab } from './tabs/AdminOverviewTab';
 import { AdminOrdersTab } from './tabs/AdminOrdersTab';
 import { AdminProductsTab } from './tabs/AdminProductsTab';
@@ -12,6 +12,8 @@ import { AdminFlashSaleTab } from './tabs/AdminFlashSaleTab';
 import { AdminPaymentsTab } from './tabs/AdminPaymentsTab';
 import { AdminVouchersTab } from './tabs/AdminVouchersTab';
 import { AdminCustomersTab } from './tabs/AdminCustomersTab';
+import { AdminReviewsTab } from './tabs/AdminReviewsTab';
+import { AdminAuditLogsTab } from './tabs/AdminAuditLogsTab';
 import { AdminSettingsTab } from './tabs/AdminSettingsTab';
 
 export const AdminDashboardPage: React.FC = () => {
@@ -23,6 +25,7 @@ export const AdminDashboardPage: React.FC = () => {
     campaign,
     orderHistory,
     refreshCustomersFromBackend,
+    showToast,
   } = useRoastRush();
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -52,34 +55,26 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, [currentUser?.role]);
 
-  // CSV Export Helper
-  const handleExportOrdersCsv = () => {
-    const header = [
-      'Ma_Don',
-      'Khach_Hang',
-      'So_Dien_Thoai',
-      'Tong_Tien_VND',
-      'Trang_Thai',
-      'Ngay_Tao',
-    ];
-    const rows = orderHistory.map((o) => [
-      o.orderCode,
-      `"${o.shippingAddress.recipientName}"`,
-      o.shippingAddress.recipientPhone,
-      o.totalPayableVnd,
-      o.status,
-      o.createdAt,
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `roastrush-orders-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  // Server-side CSV Export Helper
+  const handleExportOrdersCsv = async () => {
+    try {
+      const blob = await adminApi.exportOrdersCsvApi({
+        keyword: searchKeyword,
+        status: orderStatusFilter,
+        sort: 'CREATED_DESC',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `roastrush-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('success', 'Đã xuất tệp CSV danh sách đơn hàng từ máy chủ.');
+    } catch {
+      showToast('error', 'Không thể xuất CSV đơn hàng lúc này.');
+    }
   };
 
   const filteredOrders = useMemo(
@@ -95,16 +90,6 @@ export const AdminDashboardPage: React.FC = () => {
         return matchQuery && matchStatus;
       }),
     [orderHistory, searchKeyword, orderStatusFilter]
-  );
-
-  const filteredProducts = useMemo(
-    () =>
-      products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-          p.skus[0]?.skuCode.toLowerCase().includes(searchKeyword.toLowerCase())
-      ),
-    [products, searchKeyword]
   );
 
   const filteredFlashSaleItems = useMemo(
@@ -140,7 +125,7 @@ export const AdminDashboardPage: React.FC = () => {
 
       {adminActiveTab === 'ORDERS' && (
         <AdminOrdersTab
-          filteredOrders={filteredOrders}
+          searchKeyword={searchKeyword}
           orderStatusFilter={orderStatusFilter}
           setOrderStatusFilter={setOrderStatusFilter}
           onExportCsv={handleExportOrdersCsv}
@@ -149,7 +134,7 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       {adminActiveTab === 'PRODUCTS' && (
-        <AdminProductsTab filteredProducts={filteredProducts} />
+        <AdminProductsTab searchKeyword={searchKeyword} />
       )}
 
       {adminActiveTab === 'FLASH_SALE' && (
@@ -167,6 +152,14 @@ export const AdminDashboardPage: React.FC = () => {
           searchKeyword={searchKeyword}
           onInspectOrder={setSelectedOrderModal}
         />
+      )}
+
+      {adminActiveTab === 'REVIEWS' && (
+        <AdminReviewsTab searchKeyword={searchKeyword} />
+      )}
+
+      {adminActiveTab === 'AUDIT_LOGS' && (
+        <AdminAuditLogsTab searchKeyword={searchKeyword} />
       )}
 
       {adminActiveTab === 'SETTINGS' && <AdminSettingsTab />}

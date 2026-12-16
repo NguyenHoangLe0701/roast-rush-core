@@ -77,6 +77,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     orderHistory,
     createCustomerMember,
     updateCustomerTierAndStatus,
+    showToast,
   } = useRoastRush();
 
   const [tierFilter, setTierFilter] = useState<TierFilter>('ALL');
@@ -199,46 +200,26 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     setTimeout(() => setFormFeedback(null), 4000);
   };
 
-  const handleExportCsv = () => {
-    const headers = [
-      'ID',
-      'Họ và tên',
-      'Email',
-      'Số điện thoại',
-      'Địa chỉ',
-      'Hạng thẻ',
-      'Trạng thái',
-      'Số đơn đã mua',
-      'Tổng chi tiêu (VNĐ)',
-      'Ngày tham gia',
-    ];
-    const escapeCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const rows = pagedCustomers.map((c) =>
-      [
-        c.id,
-        c.name,
-        c.email,
-        c.phone,
-        c.address,
-        c.tier,
-        c.status,
-        c.ordersCount,
-        c.totalSpent,
-        new Date(c.joinedAt).toLocaleDateString('vi-VN'),
-      ]
-        .map(escapeCell)
-        .join(',')
-    );
-    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `roastrush-customers-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    try {
+      const blob = await adminApi.exportCustomersCsvApi({
+        keyword: debouncedKeyword,
+        tier: tierFilter,
+        status: statusFilter,
+        sort: sortBy,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `roastrush-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('success', 'Đã xuất tệp CSV danh sách hội viên từ máy chủ.');
+    } catch {
+      showToast('error', 'Không thể xuất CSV danh sách hội viên.');
+    }
   };
 
   return (
