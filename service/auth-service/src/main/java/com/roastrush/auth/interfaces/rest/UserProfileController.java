@@ -1,5 +1,6 @@
 package com.roastrush.auth.interfaces.rest;
 
+import com.roastrush.auth.application.dto.ChangePasswordRequest;
 import com.roastrush.auth.application.dto.UpdateProfileRequest;
 import com.roastrush.auth.application.dto.UserProfileDto;
 import com.roastrush.auth.application.service.AuthApplicationService;
@@ -27,6 +28,15 @@ public class UserProfileController {
     ) {
         UserProfileDto updated = authApplicationService.updateProfile(authentication.getName(), request);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật hồ sơ thành công.", updated));
+    }
+
+    @PutMapping("/password")
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        authApplicationService.changePassword(authentication.getName(), request);
+        return ResponseEntity.ok(ApiResponse.ok("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.", null));
     }
 }
 

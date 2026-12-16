@@ -1,15 +1,22 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
+  AlertCircle,
   ArrowLeft,
   Award,
   CheckCircle2,
   Coffee,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
+  X,
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
+import { authApi } from './api/auth.api';
+
+const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 
 export const LoginPage: React.FC = () => {
   const { loginUser, setActivePage } = useRoastRush();
@@ -19,14 +26,109 @@ export const LoginPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState<'EMAIL' | 'OTP'>('EMAIL');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [forgotFeedback, setForgotFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim() || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await loginUser(email.trim(), password);
+      await loginUser(email.trim(), password, rememberMe);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const openForgotModal = () => {
+    setForgotEmail(email.trim());
+    setOtpCode('');
+    setResetNewPassword('');
+    setResetConfirmPassword('');
+    setForgotStep('EMAIL');
+    setForgotFeedback(null);
+    setIsForgotOpen(true);
+  };
+
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail.trim() || forgotSubmitting) return;
+    setForgotSubmitting(true);
+    setForgotFeedback(null);
+    try {
+      const res = await authApi.forgotPasswordApi(forgotEmail.trim());
+      setForgotStep('OTP');
+      setForgotFeedback({
+        type: 'success',
+        text:
+          res.message ||
+          'Nếu email tồn tại trong hệ thống, mã OTP 6 chữ số đã được gửi. Vui lòng kiểm tra hộp thư.',
+      });
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message ||
+          'Không thể gửi yêu cầu khôi phục mật khẩu.'
+        : 'Không thể gửi yêu cầu khôi phục mật khẩu.';
+      setForgotFeedback({ type: 'error', text: message });
+    } finally {
+      setForgotSubmitting(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotSubmitting) return;
+
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setForgotFeedback({ type: 'error', text: 'Mã OTP phải gồm đúng 6 chữ số.' });
+      return;
+    }
+    if (!STRONG_PASSWORD_REGEX.test(resetNewPassword)) {
+      setForgotFeedback({
+        type: 'error',
+        text: 'Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.',
+      });
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setForgotFeedback({ type: 'error', text: 'Mật khẩu xác nhận không khớp.' });
+      return;
+    }
+
+    setForgotSubmitting(true);
+    setForgotFeedback(null);
+    try {
+      await authApi.resetPasswordApi({
+        email: forgotEmail.trim(),
+        otp: otpCode.trim(),
+        newPassword: resetNewPassword,
+      });
+      setForgotFeedback({
+        type: 'success',
+        text: 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.',
+      });
+      setEmail(forgotEmail.trim());
+      setPassword('');
+      setTimeout(() => {
+        setIsForgotOpen(false);
+      }, 1500);
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message ||
+          'Mã OTP không hợp lệ hoặc đã hết hạn.'
+        : 'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
+      setForgotFeedback({ type: 'error', text: message });
+    } finally {
+      setForgotSubmitting(false);
     }
   };
 
@@ -156,7 +258,7 @@ export const LoginPage: React.FC = () => {
                 </label>
                 <button
                   type="button"
-                  onClick={() => alert('Hướng dẫn đặt lại mật khẩu đã được gửi về email của bạn.')}
+                  onClick={openForgotModal}
                   className="text-xs font-semibold text-amber-800 hover:underline"
                 >
                   Quên mật khẩu?
@@ -214,6 +316,160 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {isForgotOpen && (
+        <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl border border-stone-200 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-stone-100">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center">
+                  <KeyRound className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-black text-stone-900">Khôi phục mật khẩu</h3>
+                  <p className="text-xs text-stone-500">
+                    {forgotStep === 'EMAIL'
+                      ? 'Bước 1/2: Nhập email để nhận mã OTP 6 chữ số'
+                      : 'Bước 2/2: Xác thực OTP và đặt mật khẩu mới'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsForgotOpen(false)}
+                className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition"
+                aria-label="Đóng hộp thoại khôi phục mật khẩu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {forgotFeedback && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                    forgotFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}
+                >
+                  {forgotFeedback.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{forgotFeedback.text}</span>
+                </div>
+              )}
+
+              {forgotStep === 'EMAIL' ? (
+                <form onSubmit={handleRequestOtp} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Email tài khoản
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm text-stone-900 focus:outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/15"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsForgotOpen(false)}
+                      className="px-4 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={forgotSubmitting}
+                      className="px-5 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white text-xs font-bold transition"
+                    >
+                      {forgotSubmitting ? 'Đang gửi OTP...' : 'Gửi mã OTP'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} className="space-y-3.5">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Mã OTP (6 chữ số)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="Nhập 6 chữ số OTP"
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm tracking-widest font-mono text-stone-900 focus:outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/15"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm text-stone-900 focus:outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/15"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Xác nhận mật khẩu mới
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={resetConfirmPassword}
+                      onChange={(e) => setResetConfirmPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm text-stone-900 focus:outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/15"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep('EMAIL');
+                        setForgotFeedback(null);
+                      }}
+                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 hover:underline"
+                    >
+                      Gửi lại mã OTP
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsForgotOpen(false)}
+                        className="px-4 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                      >
+                        Đóng
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={forgotSubmitting}
+                        className="px-5 py-2.5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white text-xs font-bold transition"
+                      >
+                        {forgotSubmitting ? 'Đang cập nhật...' : 'Xác nhận đặt lại'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

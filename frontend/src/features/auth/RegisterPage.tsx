@@ -23,13 +23,21 @@ export const RegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
 
-    if (password.length < 6) {
-      setErrorMsg('Mật khẩu cần tối thiểu 6 ký tự.');
+    const normalizedPhone = phone.replace(/\s+/g, '');
+    if (!/^0[35789]\d{8}$/.test(normalizedPhone)) {
+      setErrorMsg('Số điện thoại Việt Nam không hợp lệ (gồm 10 chữ số, VD: 0908123456).');
+      return;
+    }
+
+    if (password.length < 8 || !/(?=.*[A-Za-z])(?=.*\d)/.test(password)) {
+      setErrorMsg('Mật khẩu cần tối thiểu 8 ký tự, gồm cả chữ cái và chữ số.');
       return;
     }
 
@@ -43,7 +51,12 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
-    registerUser(fullName.trim(), email.trim(), phone.trim(), password);
+    setIsSubmitting(true);
+    try {
+      await registerUser(fullName.trim(), email.trim(), normalizedPhone, password);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -226,7 +239,7 @@ export const RegisterPage: React.FC = () => {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Tối thiểu 6 ký tự"
+                    placeholder="Tối thiểu 8 ký tự (chữ + số)"
                     className="w-full pl-11 pr-10 py-3 rounded-xl border border-stone-300 text-sm text-stone-900 focus:outline-none focus:border-amber-800"
                   />
                   <button
@@ -272,9 +285,10 @@ export const RegisterPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-sm transition shadow-sm"
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm transition shadow-sm"
             >
-              Hoàn tất Đăng ký
+              {isSubmitting ? 'Đang tạo tài khoản...' : 'Hoàn tất Đăng ký'}
             </button>
           </form>
 

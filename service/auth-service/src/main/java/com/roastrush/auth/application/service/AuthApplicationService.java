@@ -1,35 +1,53 @@
 package com.roastrush.auth.application.service;
 
-import com.roastrush.auth.application.dto.AuthResponse;
-import com.roastrush.auth.application.dto.LoginRequest;
-import com.roastrush.auth.application.dto.RegisterRequest;
-import com.roastrush.auth.application.dto.UpdateProfileRequest;
-import com.roastrush.auth.application.dto.UserProfileDto;
+import com.roastrush.auth.application.dto.*;
+import com.roastrush.auth.domain.entity.PasswordResetOtpEntity;
+import com.roastrush.auth.domain.entity.RefreshTokenEntity;
 import com.roastrush.auth.domain.entity.UserEntity;
 import com.roastrush.auth.domain.model.AccountStatus;
 import com.roastrush.auth.domain.model.MemberTier;
 import com.roastrush.auth.domain.model.UserRole;
+import com.roastrush.auth.domain.repository.PasswordResetOtpRepository;
+import com.roastrush.auth.domain.repository.RefreshTokenRepository;
 import com.roastrush.auth.domain.repository.UserRepository;
 import com.roastrush.auth.infrastructure.security.JwtTokenProvider;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.common.exception.AuthErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthApplicationService {
 
-    private static final String DEFAULT_VN_ADDRESS = "68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetOtpRepository passwordResetOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+
+    @Value("${app.jwt.refresh-expiration-ms:604800000}")
+    private long refreshExpirationMs;
+
+    @Value("${app.jwt.refresh-remember-expiration-ms:2592000000}")
+    private long refreshRememberExpirationMs;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -40,7 +58,7 @@ public class AuthApplicationService {
 
         String address = StringUtils.hasText(request.getDefaultAddress())
                 ? request.getDefaultAddress().trim()
-                : DEFAULT_VN_ADDRESS;
+                : "";
 
         UserEntity entity = UserEntity.builder()
                 .id("usr-" + UUID.randomUUID().toString().substring(0, 8))
@@ -54,19 +72,14 @@ public class AuthApplicationService {
                 .status(AccountStatus.ACTIVE)
                 .ordersCount(0)
                 .totalSpent(0L)
+                .tokenVersion(0)
                 .build();
 
         UserEntity saved = userRepository.save(entity);
-        String token = jwtTokenProvider.generateToken(saved);
-
-        return AuthResponse.builder()
-                .accessToken(token)
-                .tokenType("Bearer")
-                .user(UserProfileDto.from(saved))
-                .build();
+        return issueTokenPair(saved, true);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
         UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail)
@@ -80,12 +93,48 @@ public class AuthApplicationService {
             throw new AppException(AuthErrorCode.AUTH_ACCOUNT_LOCKED);
         }
 
-        String token = jwtTokenProvider.generateToken(user);
-        return AuthResponse.builder()
-                .accessToken(token)
-                .tokenType("Bearer")
-                .user(UserProfileDto.from(user))
-                .build();
+        return issueTokenPair(user, request.isRememberMe());
+    }
+
+    @Transactional
+    public AuthResponse refresh(RefreshTokenRequest request) {
+        String hash = sha256(request.getRefreshToken().trim());
+        RefreshTokenEntity stored = refreshTokenRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+
+        if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
+            throw new AppException(AuthErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
+
+        UserEntity user = userRepository.findById(stored.getUserId())
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+
+        if (user.getStatus() == AccountStatus.LOCKED) {
+            refreshTokenRepository.revokeAllActiveByUserId(user.getId());
+            throw new AppException(AuthErrorCode.AUTH_ACCOUNT_LOCKED);
+        }
+
+        stored.setRevoked(true);
+        refreshTokenRepository.save(stored);
+        return issueTokenPair(user, stored.isRememberMe());
+    }
+
+    @Transactional
+    public void logout(String email, String rawRefreshToken) {
+        if (StringUtils.hasText(rawRefreshToken)) {
+            refreshTokenRepository.findByTokenHash(sha256(rawRefreshToken.trim()))
+                    .ifPresent(rt -> {
+                        rt.setRevoked(true);
+                        refreshTokenRepository.save(rt);
+                    });
+        }
+        if (StringUtils.hasText(email)) {
+            userRepository.findByEmailIgnoreCase(email.trim()).ifPresent(user -> {
+                user.setTokenVersion(user.getTokenVersion() + 1);
+                userRepository.save(user);
+                refreshTokenRepository.revokeAllActiveByUserId(user.getId());
+            });
+        }
     }
 
     @Transactional(readOnly = true)
@@ -107,5 +156,98 @@ public class AuthApplicationService {
         UserEntity saved = userRepository.save(user);
         return UserProfileDto.from(saved);
     }
-}
 
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest request) {
+        UserEntity user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new AppException(AuthErrorCode.AUTH_PASSWORD_MISMATCH);
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new AppException(AuthErrorCode.AUTH_PASSWORD_SAME_AS_OLD);
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        userRepository.save(user);
+        refreshTokenRepository.revokeAllActiveByUserId(user.getId());
+    }
+
+    @Transactional
+    public String forgotPassword(ForgotPasswordRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        var userOpt = userRepository.findByEmailIgnoreCase(normalizedEmail);
+        if (userOpt.isEmpty()) {
+            return null;
+        }
+        String otp = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+        passwordResetOtpRepository.save(PasswordResetOtpEntity.builder()
+                .id("otp-" + UUID.randomUUID().toString().substring(0, 8))
+                .email(normalizedEmail)
+                .otpHash(sha256(otp))
+                .expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .used(false)
+                .build());
+        log.info("Password reset OTP generated for email={} otp={}", normalizedEmail, otp);
+        return otp;
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        PasswordResetOtpEntity otpEntity = passwordResetOtpRepository
+                .findTopByEmailIgnoreCaseAndUsedFalseOrderByCreatedAtDesc(normalizedEmail)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_RESET_OTP_INVALID));
+
+        if (otpEntity.getExpiresAt().isBefore(Instant.now())
+                || !otpEntity.getOtpHash().equals(sha256(request.getOtp().trim()))) {
+            throw new AppException(AuthErrorCode.AUTH_RESET_OTP_INVALID);
+        }
+
+        UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        userRepository.save(user);
+        refreshTokenRepository.revokeAllActiveByUserId(user.getId());
+
+        otpEntity.setUsed(true);
+        passwordResetOtpRepository.save(otpEntity);
+    }
+
+    private AuthResponse issueTokenPair(UserEntity user, boolean rememberMe) {
+        String accessToken = jwtTokenProvider.generateToken(user);
+        String rawRefreshToken = "rr-rt-" + UUID.randomUUID() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        long ttlMs = rememberMe ? refreshRememberExpirationMs : refreshExpirationMs;
+
+        refreshTokenRepository.save(RefreshTokenEntity.builder()
+                .id("rt-" + UUID.randomUUID().toString().substring(0, 8))
+                .userId(user.getId())
+                .tokenHash(sha256(rawRefreshToken))
+                .expiresAt(Instant.now().plusMillis(ttlMs))
+                .revoked(false)
+                .rememberMe(rememberMe)
+                .build());
+
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(rawRefreshToken)
+                .tokenType("Bearer")
+                .expiresInSeconds(jwtTokenProvider.getExpirationSeconds())
+                .user(UserProfileDto.from(user))
+                .build();
+    }
+
+    static String sha256(String value) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
+        }
+    }
+}

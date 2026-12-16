@@ -2,10 +2,8 @@ package com.roastrush.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.roastrush.auth.application.dto.LoginRequest;
-import com.roastrush.auth.application.dto.RegisterRequest;
-import com.roastrush.auth.application.dto.UpdateProfileRequest;
-import com.roastrush.auth.application.dto.UpdateTierStatusRequest;
+import com.roastrush.auth.application.dto.*;
+import com.roastrush.auth.application.service.AuthApplicationService;
 import com.roastrush.auth.domain.model.AccountStatus;
 import com.roastrush.auth.domain.model.MemberTier;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +35,9 @@ class AuthControllerIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AuthApplicationService authApplicationService;
 
     private static final String INTERNAL_SECRET = "roastrush-local-internal-dev";
 
@@ -90,7 +91,7 @@ class AuthControllerIntegrationTest {
                 .fullName("Duplicate User")
                 .email("minhquan@roastrush.vn")
                 .phone("0908123456")
-                .password("12345678")
+                .password("Roast1234")
                 .build();
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -252,6 +253,102 @@ class AuthControllerIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/customers")
                         .header("Authorization", "Bearer " + customerJwt))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("9. Refresh token rotation, replay protection, and logout immediate revocation")
+    void refreshTokenRotationAndLogoutRevocation_enforced() throws Exception {
+        String email = "refreshuser@roastrush.vn";
+        MvcResult regRes = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(RegisterRequest.builder()
+                                .fullName("Refresh User")
+                                .email(email)
+                                .phone("0907778899")
+                                .password("roast2026")
+                                .build())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.refreshToken", notNullValue()))
+                .andReturn();
+
+        JsonNode regData = objectMapper.readTree(regRes.getResponse().getContentAsString()).at("/data");
+        String access1 = regData.get("accessToken").asText();
+        String refresh1 = regData.get("refreshToken").asText();
+
+        // Rotate refresh token
+        MvcResult refRes = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh1 + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken", notNullValue()))
+                .andExpect(jsonPath("$.data.refreshToken", notNullValue()))
+                .andReturn();
+
+        String access2 = objectMapper.readTree(refRes.getResponse().getContentAsString()).at("/data/accessToken").asText();
+        String refresh2 = objectMapper.readTree(refRes.getResponse().getContentAsString()).at("/data/refreshToken").asText();
+
+        // Replaying old refresh token is rejected with 401
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh1 + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("AUTH_REFRESH_TOKEN_INVALID"));
+
+        // Logout revokes active accessToken immediately
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + access2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh2 + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + access1))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("10. Change password & OTP forgot/reset password flow revoke old sessions and allow new password login")
+    void changeAndResetPassword_succeed() throws Exception {
+        String email = "passflow@roastrush.vn";
+        MvcResult regRes = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(RegisterRequest.builder()
+                                .fullName("Password Flow")
+                                .email(email)
+                                .phone("0906667788")
+                                .password("roast2026")
+                                .build())))
+                .andExpect(status().isOk())
+                .andReturn();
+        String accessToken = objectMapper.readTree(regRes.getResponse().getContentAsString())
+                .at("/data/accessToken").asText();
+
+        // Change password
+        mockMvc.perform(put("/api/v1/users/password")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"roast2026\",\"newPassword\":\"roast2027\"}"))
+                .andExpect(status().isOk());
+
+        // Old access token immediately invalid after password change
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+
+        // Forgot & reset password with generated OTP
+        String otp = authApplicationService.forgotPassword(
+                ForgotPasswordRequest.builder().email(email).build()
+        );
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"otp\":\"" + otp + "\",\"newPassword\":\"roast2028\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"roast2028\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken", notNullValue()));
     }
 }
 

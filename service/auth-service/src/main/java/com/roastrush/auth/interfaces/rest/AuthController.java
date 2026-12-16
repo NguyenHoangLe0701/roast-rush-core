@@ -1,9 +1,6 @@
 package com.roastrush.auth.interfaces.rest;
 
-import com.roastrush.auth.application.dto.AuthResponse;
-import com.roastrush.auth.application.dto.LoginRequest;
-import com.roastrush.auth.application.dto.RegisterRequest;
-import com.roastrush.auth.application.dto.UserProfileDto;
+import com.roastrush.auth.application.dto.*;
 import com.roastrush.auth.application.service.AuthApplicationService;
 import com.roastrush.common.dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -33,6 +30,38 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authApplicationService.login(request);
         return ResponseEntity.ok(ApiResponse.ok("Đăng nhập thành công.", response));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        AuthResponse response = authApplicationService.refresh(request);
+        return ResponseEntity.ok(ApiResponse.ok("Làm mới phiên đăng nhập thành công.", response));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            Authentication authentication,
+            @RequestBody(required = false) LogoutRequest request
+    ) {
+        String email = authentication != null ? authentication.getName() : null;
+        String refreshToken = request != null ? request.getRefreshToken() : null;
+        authApplicationService.logout(email, refreshToken);
+        return ResponseEntity.ok(ApiResponse.ok("Đăng xuất thành công.", null));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authApplicationService.forgotPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Nếu email tồn tại trong hệ thống, mã xác thực OTP đã được tạo (hiệu lực 10 phút).",
+                null
+        ));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authApplicationService.resetPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.", null));
     }
 
     @GetMapping("/me")
