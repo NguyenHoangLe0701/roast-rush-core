@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Banknote,
+  BookMarked,
+  Check,
   Clock,
+  Copy,
   ExternalLink,
   Gift,
   Minus,
@@ -15,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
-import { PaymentProvider, ReservationStatus } from '../../types/domain.types';
+import { PaymentProvider, ReservationStatus, UserAddress } from '../../types/domain.types';
 import { formatCountdown } from '../../components/layout/ReservationHoldBanner';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
 import { adminApi, InitiatePaymentResponseDto } from '../admin/api/admin.api';
@@ -46,11 +50,14 @@ export const CheckoutSection: React.FC = () => {
     setSelectedProvider,
     setActivePage,
     systemSettings,
+    userAddresses,
+    showToast,
     manualReleaseReservation,
     initiateCheckoutPayment,
     completePaidCheckout,
   } = useRoastRush();
 
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [recipientName, setRecipientName] = useState(currentUser?.fullName || '');
   const [recipientPhone, setRecipientPhone] = useState(currentUser?.phone || '');
   const [province, setProvince] = useState('TP. Hồ Chí Minh');
@@ -64,21 +71,45 @@ export const CheckoutSection: React.FC = () => {
     payment: InitiatePaymentResponseDto;
   } | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [copiedTransferContent, setCopiedTransferContent] = useState(false);
   const [statusNote, setStatusNote] = useState<string>(
     'Đang chờ hệ thống nhận IPN / Webhook xác thực từ cổng thanh toán...'
   );
 
   const vnpayEnabled = systemSettings.vnpayEnabled !== false;
   const momoEnabled = systemSettings.momoEnabled !== false;
-  const noPaymentProviderAvailable = !vnpayEnabled && !momoEnabled;
+  const codEnabled = systemSettings.codEnabled !== false;
+  const vietqrEnabled = true;
+  const noPaymentProviderAvailable = !vnpayEnabled && !momoEnabled && !codEnabled && !vietqrEnabled;
+
+  const applySavedAddress = (addr: UserAddress) => {
+    setSelectedAddressId(addr.id);
+    setRecipientName(addr.recipientName);
+    setRecipientPhone(addr.recipientPhone);
+    const matchedProv = PROVINCE_OPTIONS.find((opt) => opt.value === addr.province);
+    setProvince(matchedProv ? matchedProv.value : 'Tỉnh / Thành khác');
+    const streetParts = [addr.streetAddress, addr.ward, addr.district, matchedProv ? '' : addr.province]
+      .filter((s) => Boolean(s && s.trim()))
+      .join(', ');
+    setAddress(streetParts);
+  };
 
   useEffect(() => {
-    if (selectedProvider === PaymentProvider.VNPAY && !vnpayEnabled && momoEnabled) {
-      setSelectedProvider(PaymentProvider.MOMO);
-    } else if (selectedProvider === PaymentProvider.MOMO && !momoEnabled && vnpayEnabled) {
-      setSelectedProvider(PaymentProvider.VNPAY);
+    if (userAddresses.length > 0 && !selectedAddressId) {
+      const def = userAddresses.find((a) => a.defaultAddress) || userAddresses[0];
+      applySavedAddress(def);
     }
-  }, [vnpayEnabled, momoEnabled, selectedProvider, setSelectedProvider]);
+  }, [userAddresses, selectedAddressId]);
+
+  useEffect(() => {
+    if (selectedProvider === PaymentProvider.VNPAY && !vnpayEnabled) {
+      setSelectedProvider(codEnabled ? PaymentProvider.COD : momoEnabled ? PaymentProvider.MOMO : PaymentProvider.VIETQR);
+    } else if (selectedProvider === PaymentProvider.MOMO && !momoEnabled) {
+      setSelectedProvider(vnpayEnabled ? PaymentProvider.VNPAY : codEnabled ? PaymentProvider.COD : PaymentProvider.VIETQR);
+    } else if (selectedProvider === PaymentProvider.COD && !codEnabled) {
+      setSelectedProvider(vnpayEnabled ? PaymentProvider.VNPAY : PaymentProvider.VIETQR);
+    }
+  }, [vnpayEnabled, momoEnabled, codEnabled, selectedProvider, setSelectedProvider]);
 
   const checkPaymentSettlement = async (orderCode: string) => {
     setIsCheckingStatus(true);
@@ -136,8 +167,12 @@ export const CheckoutSection: React.FC = () => {
         province,
         deliveryNote: fullNote || undefined,
       });
-      if (session) {
-        setStatusNote('Đang chờ hệ thống nhận IPN / Webhook xác thực từ cổng thanh toán...');
+      if (session && !session.payment.codConfirmed) {
+        setStatusNote(
+          session.payment.provider === PaymentProvider.VIETQR
+            ? 'Vui lòng chuyển khoản đúng nội dung. Hệ thống đang chờ webhook VietQR tự động đối soát...'
+            : 'Đang chờ hệ thống nhận IPN / Webhook xác thực từ cổng thanh toán...'
+        );
         setPaymentSession(session);
       }
     } finally {
@@ -270,9 +305,59 @@ export const CheckoutSection: React.FC = () => {
 
           {/* Shipping Address Form */}
           <div className="rounded-2xl bg-white border border-stone-200 p-6 space-y-4 shadow-sm">
-            <h3 className="text-lg font-bold text-stone-900 border-b border-stone-100 pb-3">
-              Thông tin giao hàng
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+              <h3 className="text-lg font-bold text-stone-900">Thông tin giao hàng</h3>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('PROFILE')}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 hover:underline"
+                >
+                  <BookMarked className="w-3.5 h-3.5" />
+                  <span>Quản lý sổ địa chỉ</span>
+                </button>
+              )}
+            </div>
+
+            {userAddresses.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-stone-600">
+                  Chọn nhanh từ Sổ địa chỉ đã lưu:
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {userAddresses.map((addr) => {
+                    const active = selectedAddressId === addr.id;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => applySavedAddress(addr)}
+                        className={`p-3 rounded-xl border text-left transition ${
+                          active
+                            ? 'bg-amber-50/70 border-amber-700 shadow-xs'
+                            : 'bg-stone-50/60 border-stone-200 hover:border-amber-600'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-stone-900">{addr.label}</span>
+                          {addr.defaultAddress && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-800 text-white font-bold">
+                              Mặc định
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-semibold text-stone-700 mt-1">
+                          {addr.recipientName} • {addr.recipientPhone}
+                        </div>
+                        <div className="text-[11px] text-stone-500 line-clamp-1 mt-0.5">
+                          {addr.fullAddress}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
@@ -429,7 +514,7 @@ export const CheckoutSection: React.FC = () => {
               >
                 <div>
                   <div className="text-sm font-bold text-blue-900 flex items-center gap-2">
-                    <span>Cổng thanh toán VNPay QR / Thẻ ATM</span>
+                    <span>Cổng thanh toán VNPay v2.1.0 (QR / ATM)</span>
                     {!vnpayEnabled && (
                       <span className="text-[10px] px-2 py-0.5 rounded bg-stone-200 text-stone-600">
                         Tạm bảo trì
@@ -437,12 +522,36 @@ export const CheckoutSection: React.FC = () => {
                     )}
                   </div>
                   <div className="text-xs text-stone-500 mt-0.5">
-                    Quét mã QR ngân hàng hoặc thẻ nội địa/quốc tế
+                    Ký số chuẩn HMAC-SHA512 • Quét mã QR ngân hàng hoặc thẻ nội địa/quốc tế
                   </div>
                 </div>
                 <div className="w-4 h-4 rounded-full border-2 border-blue-600 flex items-center justify-center">
                   {selectedProvider === PaymentProvider.VNPAY && vnpayEnabled && (
                     <div className="w-2 h-2 rounded-full bg-blue-600" />
+                  )}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedProvider(PaymentProvider.VIETQR)}
+                className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition ${
+                  selectedProvider === PaymentProvider.VIETQR
+                    ? 'bg-emerald-50/60 border-emerald-600 text-stone-900'
+                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
+                }`}
+              >
+                <div>
+                  <div className="text-sm font-bold text-emerald-900">
+                    Chuyển khoản nhanh VietQR 24/7
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">
+                    Quét QR ứng dụng ngân hàng • Tự động xác nhận đơn qua Webhook SePay/Casso
+                  </div>
+                </div>
+                <div className="w-4 h-4 rounded-full border-2 border-emerald-600 flex items-center justify-center">
+                  {selectedProvider === PaymentProvider.VIETQR && (
+                    <div className="w-2 h-2 rounded-full bg-emerald-600" />
                   )}
                 </div>
               </button>
@@ -473,6 +582,38 @@ export const CheckoutSection: React.FC = () => {
                 <div className="w-4 h-4 rounded-full border-2 border-pink-600 flex items-center justify-center">
                   {selectedProvider === PaymentProvider.MOMO && momoEnabled && (
                     <div className="w-2 h-2 rounded-full bg-pink-600" />
+                  )}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!codEnabled}
+                onClick={() => codEnabled && setSelectedProvider(PaymentProvider.COD)}
+                className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition ${
+                  !codEnabled
+                    ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-70'
+                    : selectedProvider === PaymentProvider.COD
+                    ? 'bg-amber-50/70 border-amber-700 text-stone-900'
+                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
+                }`}
+              >
+                <div>
+                  <div className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                    <span>Thanh toán khi nhận hàng (COD)</span>
+                    {!codEnabled && (
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-stone-200 text-stone-600">
+                        Đang tắt
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">
+                    Kiểm tra nguyên vẹn bao bì &amp; thanh toán tiền mặt cho Shipper
+                  </div>
+                </div>
+                <div className="w-4 h-4 rounded-full border-2 border-amber-700 flex items-center justify-center">
+                  {selectedProvider === PaymentProvider.COD && codEnabled && (
+                    <div className="w-2 h-2 rounded-full bg-amber-700" />
                   )}
                 </div>
               </button>
@@ -507,12 +648,20 @@ export const CheckoutSection: React.FC = () => {
               onClick={() => void handleStartPayment()}
               className="w-full py-3.5 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"
             >
-              <QrCode className="w-4 h-4" />
+              {selectedProvider === PaymentProvider.COD ? (
+                <Banknote className="w-4 h-4" />
+              ) : (
+                <QrCode className="w-4 h-4" />
+              )}
               <span>
                 {noPaymentProviderAvailable
                   ? 'Hệ thống thanh toán đang bảo trì'
                   : isInitiatingPayment
-                  ? 'Đang khởi tạo phiên thanh toán...'
+                  ? 'Đang xử lý đơn hàng...'
+                  : selectedProvider === PaymentProvider.COD
+                  ? `Xác nhận đặt hàng COD (${formatVnd(finalTotal)})`
+                  : selectedProvider === PaymentProvider.VIETQR
+                  ? `Tạo mã VietQR thanh toán (${formatVnd(finalTotal)})`
                   : `Thanh toán qua ${selectedProvider} (${formatVnd(finalTotal)})`}
               </span>
             </button>
@@ -541,10 +690,14 @@ export const CheckoutSection: React.FC = () => {
                 className={`px-3 py-1 rounded-full text-xs font-extrabold ${
                   paymentSession.payment.provider === PaymentProvider.VNPAY
                     ? 'bg-blue-50 text-blue-700'
+                    : paymentSession.payment.provider === PaymentProvider.VIETQR
+                    ? 'bg-emerald-50 text-emerald-700'
                     : 'bg-pink-50 text-pink-700'
                 }`}
               >
-                Cổng Thanh Toán {paymentSession.payment.provider}
+                {paymentSession.payment.provider === PaymentProvider.VIETQR
+                  ? 'Chuyển khoản nhanh VietQR'
+                  : `Cổng Thanh Toán ${paymentSession.payment.provider}`}
               </span>
               <button
                 type="button"
@@ -578,11 +731,25 @@ export const CheckoutSection: React.FC = () => {
                   {paymentSession.payment.bankName} • {paymentSession.payment.accountNo}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center gap-2">
                 <span className="text-stone-500">Nội dung chuyển khoản:</span>
-                <span className="font-mono font-bold text-amber-800">
-                  {paymentSession.payment.transferContent}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(paymentSession.payment.transferContent);
+                    setCopiedTransferContent(true);
+                    showToast('success', `Đã sao chép mã ${paymentSession.payment.transferContent}`);
+                    setTimeout(() => setCopiedTransferContent(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 font-mono font-bold text-amber-800 hover:text-amber-950"
+                >
+                  <span>{paymentSession.payment.transferContent}</span>
+                  {copiedTransferContent ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Đơn vị thụ hưởng:</span>
@@ -598,15 +765,17 @@ export const CheckoutSection: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-              <a
-                href={paymentSession.payment.paymentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 py-3 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Mở cổng Sandbox</span>
-              </a>
+              {paymentSession.payment.provider !== PaymentProvider.VIETQR && (
+                <a
+                  href={paymentSession.payment.paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 py-3 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Mở cổng {paymentSession.payment.provider}</span>
+                </a>
+              )}
               <button
                 type="button"
                 disabled={isCheckingStatus}
