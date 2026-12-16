@@ -16,9 +16,7 @@ import {
   StockReservation,
   UserAddress,
 } from '../types/domain.types';
-import {
-  formatVnd,
-} from '../data/mockData';
+import { formatVnd } from '../utils/format';
 import {
   clearAuthTokens,
   generateIdempotencyKey,
@@ -42,7 +40,8 @@ export type ActivePage =
   | 'PROFILE'
   | 'LOGIN'
   | 'REGISTER'
-  | 'ADMIN_DASHBOARD';
+  | 'ADMIN_DASHBOARD'
+  | 'NOT_FOUND';
 
 export interface UserProfile {
   id: string;
@@ -307,6 +306,7 @@ const PAGE_TO_PATH: Record<ActivePage, string> = {
   LOGIN: '/login',
   REGISTER: '/register',
   ADMIN_DASHBOARD: '/admin',
+  NOT_FOUND: '/404',
 };
 
 const ADMIN_TAB_TO_PATH: Record<AdminTab, string> = {
@@ -355,7 +355,10 @@ const parsePathToPageAndSlug = (
     const found = allProducts.find((p) => p.slug === slug || p.id === slug) || allProducts[0] || null;
     return { page: 'PRODUCT_DETAIL', product: found, adminTab: 'OVERVIEW' };
   }
-  return { page: 'HOME', product: null, adminTab: 'OVERVIEW' };
+  if (clean === '/') {
+    return { page: 'HOME', product: null, adminTab: 'OVERVIEW' };
+  }
+  return { page: 'NOT_FOUND', product: null, adminTab: 'OVERVIEW' };
 };
 
 const RoastRushContext = createContext<RoastRushContextValue | undefined>(undefined);

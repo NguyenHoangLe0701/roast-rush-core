@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { RoastRushProvider, useRoastRush } from './context/RoastRushContext';
 import { MainLayout } from './components/layout/MainLayout';
 import { HomeSection } from './features/home/HomeSection';
@@ -10,8 +10,15 @@ import { OrdersPage } from './features/orders/OrdersPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { ProfilePage } from './features/auth/ProfilePage';
-import { AdminDashboardPage } from './features/admin/AdminDashboardPage';
 import { ToastContainer } from './components/common/ToastContainer';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NotFoundPage } from './components/common/NotFoundPage';
+
+const AdminDashboardPage = lazy(() =>
+  import('./features/admin/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  }))
+);
 
 const AppRouter: React.FC = () => {
   const { activePage, currentUser } = useRoastRush();
@@ -54,7 +61,15 @@ const AppRouter: React.FC = () => {
     return (
       <>
         <ToastContainer />
-        <AdminDashboardPage />
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-stone-50 flex items-center justify-center text-xs font-bold text-stone-500">
+              Đang tải bảng điều khiển quản trị...
+            </div>
+          }
+        >
+          <AdminDashboardPage />
+        </Suspense>
       </>
     );
   }
@@ -69,15 +84,18 @@ const AppRouter: React.FC = () => {
       {activePage === 'CHECKOUT' && <CheckoutSection />}
       {activePage === 'ORDERS' && <OrdersPage />}
       {activePage === 'PROFILE' && <ProfilePage />}
+      {activePage === 'NOT_FOUND' && <NotFoundPage />}
     </MainLayout>
   );
 };
 
 export function App() {
   return (
-    <RoastRushProvider>
-      <AppRouter />
-    </RoastRushProvider>
+    <ErrorBoundary>
+      <RoastRushProvider>
+        <AppRouter />
+      </RoastRushProvider>
+    </ErrorBoundary>
   );
 }
 
