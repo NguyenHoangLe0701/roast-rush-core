@@ -106,6 +106,23 @@ public class DownstreamSettlementClient {
         }
     }
 
+    public boolean notifyOrderCodConfirmed(String orderCode) {
+        if (!enabled || !StringUtils.hasText(orderCode)) {
+            return true;
+        }
+        try {
+            orderClient.post()
+                    .uri("/api/v1/internal/orders/{orderCode}/confirm-cod", orderCode)
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to notify order-service confirm-cod for {}: {}", orderCode, ex.getMessage());
+            return false;
+        }
+    }
+
     public boolean notifyCustomerPurchase(String userId, long amountVnd) {
         if (!enabled || !StringUtils.hasText(userId) || amountVnd <= 0) {
             return true;

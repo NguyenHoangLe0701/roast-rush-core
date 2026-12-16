@@ -6,12 +6,15 @@ import com.roastrush.payment.application.dto.*;
 import com.roastrush.payment.application.service.PaymentWebhookService;
 import com.roastrush.payment.domain.entity.PaymentTransactionEntity;
 import com.roastrush.payment.domain.model.PaymentProvider;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -22,12 +25,45 @@ public class PaymentController {
 
     @PostMapping("/payments/initiate")
     public ResponseEntity<ApiResponse<InitiatePaymentResponse>> initiatePayment(
-            @Valid @RequestBody InitiatePaymentRequest request
+            @Valid @RequestBody InitiatePaymentRequest request,
+            HttpServletRequest servletRequest
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                "Đã khởi tạo giao dịch thanh toán.",
-                paymentWebhookService.initiatePayment(request)
-        ));
+        String forwarded = servletRequest.getHeader("X-Forwarded-For");
+        String clientIp = StringUtils.hasText(forwarded)
+                ? forwarded.split(",")[0].trim()
+                : servletRequest.getRemoteAddr();
+        InitiatePaymentResponse response = paymentWebhookService.initiatePayment(request, clientIp);
+        String msg = response.isCodConfirmed()
+                ? "Đã xác nhận đặt hàng thanh toán khi nhận hàng (COD)."
+                : "Đã khởi tạo giao dịch thanh toán.";
+        return ResponseEntity.ok(ApiResponse.ok(msg, response));
+    }
+
+    @GetMapping("/payments/vnpay-ipn")
+    public ResponseEntity<Map<String, String>> handleVnPayIpn(@RequestParam Map<String, String> params) {
+        return ResponseEntity.ok(paymentWebhookService.handleVnPayIpn(params));
+    }
+
+    @GetMapping("/payments/vnpay-return")
+    public ResponseEntity<ApiResponse<VnPayReturnResultDto>> handleVnPayReturn(
+            @RequestParam Map<String, String> params
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.handleVnPayReturn(params)));
+    }
+
+    @PostMapping("/payments/vietqr-webhook")
+    public ResponseEntity<ApiResponse<PaymentWebhookResponse>> handleVietQrWebhook(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestHeader(value = "X-Webhook-Token", required = false) String webhookToken,
+            @RequestBody VietQrWebhookRequest request
+    ) {
+        PaymentWebhookResponse response = paymentWebhookService.processVietQrWebhook(
+                authorization, webhookToken, request
+        );
+        String msg = response.isIdempotentReplay()
+                ? "Giao dịch VietQR đã được đối soát trước đó."
+                : "Đã nhận biến động chuyển khoản VietQR & xác nhận thanh toán.";
+        return ResponseEntity.ok(ApiResponse.ok(msg, response));
     }
 
     @PostMapping("/payments/webhook")

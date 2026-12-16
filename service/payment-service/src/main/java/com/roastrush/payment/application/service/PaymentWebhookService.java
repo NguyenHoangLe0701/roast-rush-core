@@ -14,6 +14,7 @@ import com.roastrush.payment.domain.repository.SettlementOutboxRepository;
 import com.roastrush.payment.domain.repository.SystemSettingsRepository;
 import com.roastrush.payment.infrastructure.client.DownstreamSettlementClient;
 import com.roastrush.payment.infrastructure.crypto.HmacSignatureService;
+import com.roastrush.payment.infrastructure.crypto.VnPayGatewayHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,13 +32,17 @@ import org.springframework.util.StringUtils;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -45,12 +50,23 @@ import java.util.UUID;
 public class PaymentWebhookService {
 
     private static final int MAX_OUTBOX_ATTEMPTS = 10;
+    private static final Pattern ORDER_CODE_PATTERN = Pattern.compile("(RR-[A-Z0-9]{4,16})", Pattern.CASE_INSENSITIVE);
 
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final SettlementOutboxRepository settlementOutboxRepository;
     private final SystemSettingsRepository systemSettingsRepository;
     private final HmacSignatureService hmacSignatureService;
+    private final VnPayGatewayHelper vnPayGatewayHelper;
     private final DownstreamSettlementClient downstreamSettlementClient;
+
+    @Value("${app.payment.vnpay-tmn-code:ROASTRUSH01}")
+    private String vnpayTmnCode;
+
+    @Value("${app.payment.vnpay-pay-url:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}")
+    private String vnpayPayUrl;
+
+    @Value("${app.payment.vnpay-hmac-secret}")
+    private String vnpaySecret;
 
     @Value("${app.payment.vietqr-bank-id:VCB}")
     private String vietqrBankId;
@@ -61,15 +77,24 @@ public class PaymentWebhookService {
     @Value("${app.payment.vietqr-account-name:CTCP CA PHE DAC SAN ROASTRUSH}")
     private String vietqrAccountName;
 
+    @Value("${app.payment.vietqr-webhook-token:roastrush_vietqr_sepay_webhook_token_2026}")
+    private String vietqrWebhookToken;
+
     @Value("${app.payment.return-url:http://localhost:5173/orders}")
     private String paymentReturnUrl;
 
     @Transactional
     public InitiatePaymentResponse initiatePayment(InitiatePaymentRequest request) {
+        return initiatePayment(request, "127.0.0.1");
+    }
+
+    @Transactional
+    public InitiatePaymentResponse initiatePayment(InitiatePaymentRequest request, String clientIp) {
         SystemSettingsEntity settings = loadSettings();
         ensureProviderEnabled(settings, request.getProvider());
 
         long authoritativeAmountVnd = request.getAmountVnd();
+        String resolvedUserId = request.getUserId();
         Optional<DownstreamSettlementClient.OrderSummary> orderOpt =
                 downstreamSettlementClient.fetchOrderForPayment(request.getOrderCode());
         if (orderOpt.isPresent()) {
@@ -81,6 +106,9 @@ public class PaymentWebhookService {
                 throw new AppException(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH);
             }
             authoritativeAmountVnd = order.totalPayableVnd();
+            if (!StringUtils.hasText(resolvedUserId)) {
+                resolvedUserId = order.userId();
+            }
         }
 
         String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
@@ -88,6 +116,47 @@ public class PaymentWebhookService {
         String idempotencyKey = StringUtils.hasText(request.getIdempotencyKey())
                 ? request.getIdempotencyKey()
                 : UUID.randomUUID().toString();
+        Instant expiresAt = Instant.now().plus(settings.getReservationTtlMinutes(), ChronoUnit.MINUTES);
+
+        if (request.getProvider() == PaymentProvider.COD) {
+            Optional<PaymentTransactionEntity> existingCodOpt =
+                    paymentTransactionRepository.findByIdempotencyKey(idempotencyKey);
+            if (existingCodOpt.isEmpty()) {
+                paymentTransactionRepository.save(PaymentTransactionEntity.builder()
+                        .id("tx-" + UUID.randomUUID().toString().substring(0, 8))
+                        .orderCode(request.getOrderCode())
+                        .transactionRef(txRef)
+                        .provider(PaymentProvider.COD)
+                        .amountVnd(authoritativeAmountVnd)
+                        .status(PaymentStatus.PROCESSING)
+                        .idempotencyKey(idempotencyKey)
+                        .signatureVerified(true)
+                        .processedAt(Instant.now())
+                        .build());
+                boolean codUpdated = downstreamSettlementClient.notifyOrderCodConfirmed(request.getOrderCode());
+                if (!codUpdated) {
+                    throw new AppException(PaymentErrorCode.PAYMENT_ORDER_NOT_PAYABLE,
+                            "Không thể xác nhận đơn hàng COD trên hệ thống đơn hàng.");
+                }
+                downstreamSettlementClient.notifyOrderEmail(
+                        resolvedUserId, request.getOrderCode(), authoritativeAmountVnd, "COD_CONFIRMED"
+                );
+            } else {
+                txRef = existingCodOpt.get().getTransactionRef();
+                authoritativeAmountVnd = existingCodOpt.get().getAmountVnd();
+            }
+
+            return InitiatePaymentResponse.builder()
+                    .transactionRef(txRef)
+                    .provider(PaymentProvider.COD)
+                    .amountVnd(authoritativeAmountVnd)
+                    .transferContent(request.getOrderCode())
+                    .idempotencyKey(idempotencyKey)
+                    .expiresAt(expiresAt.toString())
+                    .codConfirmed(true)
+                    .status(PaymentStatus.PROCESSING)
+                    .build();
+        }
 
         Optional<PaymentTransactionEntity> existingOpt = paymentTransactionRepository.findByIdempotencyKey(idempotencyKey);
         if (existingOpt.isPresent()) {
@@ -106,15 +175,6 @@ public class PaymentWebhookService {
                     .build());
         }
 
-        String gatewayBase = request.getProvider() == PaymentProvider.VNPAY
-                ? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
-                : "https://test-payment.momo.vn/v2/gateway/pay";
-        String encodedReturnUrl = URLEncoder.encode(paymentReturnUrl, StandardCharsets.UTF_8);
-        String paymentUrl = gatewayBase + "?txnRef=" + txRef
-                + "&amount=" + authoritativeAmountVnd
-                + "&orderInfo=" + URLEncoder.encode(request.getOrderCode(), StandardCharsets.UTF_8)
-                + "&returnUrl=" + encodedReturnUrl;
-
         String qrImageUrl = String.format(
                 "https://img.vietqr.io/image/%s-%s-compact2.png?amount=%d&addInfo=%s&accountName=%s",
                 vietqrBankId,
@@ -123,7 +183,29 @@ public class PaymentWebhookService {
                 URLEncoder.encode(request.getOrderCode(), StandardCharsets.UTF_8),
                 URLEncoder.encode(vietqrAccountName, StandardCharsets.UTF_8)
         );
-        Instant expiresAt = Instant.now().plus(settings.getReservationTtlMinutes(), ChronoUnit.MINUTES);
+
+        String paymentUrl;
+        if (request.getProvider() == PaymentProvider.VNPAY) {
+            paymentUrl = vnPayGatewayHelper.buildPaymentUrl(
+                    vnpayPayUrl,
+                    vnpayTmnCode,
+                    vnpaySecret,
+                    txRef,
+                    request.getOrderCode(),
+                    authoritativeAmountVnd,
+                    paymentReturnUrl,
+                    clientIp,
+                    settings.getReservationTtlMinutes()
+            );
+        } else if (request.getProvider() == PaymentProvider.VIETQR) {
+            paymentUrl = qrImageUrl;
+        } else {
+            String encodedReturnUrl = URLEncoder.encode(paymentReturnUrl, StandardCharsets.UTF_8);
+            paymentUrl = "https://test-payment.momo.vn/v2/gateway/pay?txnRef=" + txRef
+                    + "&amount=" + authoritativeAmountVnd
+                    + "&orderInfo=" + URLEncoder.encode(request.getOrderCode(), StandardCharsets.UTF_8)
+                    + "&returnUrl=" + encodedReturnUrl;
+        }
 
         return InitiatePaymentResponse.builder()
                 .transactionRef(txRef)
@@ -137,6 +219,8 @@ public class PaymentWebhookService {
                 .transferContent(request.getOrderCode())
                 .idempotencyKey(idempotencyKey)
                 .expiresAt(expiresAt.toString())
+                .codConfirmed(false)
+                .status(PaymentStatus.INITIATED)
                 .build();
     }
 
@@ -222,6 +306,230 @@ public class PaymentWebhookService {
                     .orElseThrow(() -> ex);
             return PaymentWebhookResponse.from(raced, true);
         }
+    }
+
+    @Transactional
+    public Map<String, String> handleVnPayIpn(Map<String, String> params) {
+        SystemSettingsEntity settings = loadSettings();
+        if (settings.isVnpayVerifyHmac() && !vnPayGatewayHelper.verifyParams(params, vnpaySecret)) {
+            return Map.of("RspCode", "97", "Message", "Invalid Signature");
+        }
+        String txnRef = params.get("vnp_TxnRef");
+        if (!StringUtils.hasText(txnRef)) {
+            return Map.of("RspCode", "01", "Message", "Order not Found");
+        }
+        Optional<PaymentTransactionEntity> txOpt = paymentTransactionRepository.findByTransactionRef(txnRef);
+        if (txOpt.isEmpty()) {
+            return Map.of("RspCode", "01", "Message", "Order not Found");
+        }
+        PaymentTransactionEntity tx = txOpt.get();
+        long amountVnd;
+        try {
+            amountVnd = Long.parseLong(params.getOrDefault("vnp_Amount", "0")) / 100L;
+        } catch (NumberFormatException ex) {
+            return Map.of("RspCode", "04", "Message", "Invalid Amount");
+        }
+        if (amountVnd != tx.getAmountVnd()) {
+            return Map.of("RspCode", "04", "Message", "Invalid Amount");
+        }
+        if (tx.getStatus() == PaymentStatus.SUCCESS) {
+            return Map.of("RspCode", "02", "Message", "Order already confirmed");
+        }
+
+        String responseCode = params.get("vnp_ResponseCode");
+        String transactionStatus = params.get("vnp_TransactionStatus");
+        boolean isSuccess = "00".equals(responseCode)
+                && (!StringUtils.hasText(transactionStatus) || "00".equals(transactionStatus));
+        if (isSuccess) {
+            settleVnPayTransaction(tx, params.get("vnp_TransactionNo"));
+        } else {
+            tx.setStatus(PaymentStatus.FAILED);
+            tx.setProviderTransactionNo(params.get("vnp_TransactionNo"));
+            tx.setProcessedAt(Instant.now());
+            paymentTransactionRepository.save(tx);
+        }
+        return Map.of("RspCode", "00", "Message", "Confirm Success");
+    }
+
+    @Transactional
+    public VnPayReturnResultDto handleVnPayReturn(Map<String, String> params) {
+        boolean verified = vnPayGatewayHelper.verifyParams(params, vnpaySecret);
+        String txnRef = params.get("vnp_TxnRef");
+        String responseCode = params.get("vnp_ResponseCode");
+        String txNo = params.get("vnp_TransactionNo");
+        long amountVnd = 0L;
+        try {
+            amountVnd = Long.parseLong(params.getOrDefault("vnp_Amount", "0")) / 100L;
+        } catch (NumberFormatException ignored) {
+            // Keep 0 on malformed amount query
+        }
+
+        if (!verified) {
+            return VnPayReturnResultDto.builder()
+                    .verified(false)
+                    .success(false)
+                    .transactionRef(txnRef)
+                    .providerTransactionNo(txNo)
+                    .responseCode(responseCode)
+                    .amountVnd(amountVnd)
+                    .message("Chữ ký phản hồi VNPay HMAC-SHA512 không hợp lệ.")
+                    .build();
+        }
+
+        Optional<PaymentTransactionEntity> txOpt = StringUtils.hasText(txnRef)
+                ? paymentTransactionRepository.findByTransactionRef(txnRef)
+                : Optional.empty();
+        String orderCode = txOpt.map(PaymentTransactionEntity::getOrderCode).orElse(null);
+
+        boolean paidOk = "00".equals(responseCode);
+        if (paidOk && txOpt.isPresent()) {
+            PaymentTransactionEntity tx = txOpt.get();
+            if (amountVnd > 0 && amountVnd == tx.getAmountVnd() && tx.getStatus() != PaymentStatus.SUCCESS) {
+                settleVnPayTransaction(tx, txNo);
+            }
+        }
+
+        return VnPayReturnResultDto.builder()
+                .verified(true)
+                .success(paidOk)
+                .orderCode(orderCode)
+                .transactionRef(txnRef)
+                .providerTransactionNo(txNo)
+                .responseCode(responseCode)
+                .amountVnd(amountVnd)
+                .message(paidOk
+                        ? "Thanh toán VNPay thành công và đã đối soát chữ ký HMAC-SHA512."
+                        : "Giao dịch VNPay chưa hoàn tất (mã phản hồi: " + responseCode + ").")
+                .build();
+    }
+
+    @Transactional
+    public PaymentWebhookResponse processVietQrWebhook(
+            String authorizationHeader,
+            String webhookTokenHeader,
+            VietQrWebhookRequest request
+    ) {
+        if (!isValidVietQrWebhookToken(authorizationHeader, webhookTokenHeader)) {
+            throw new AppException(PaymentErrorCode.PAYMENT_INVALID_SIGNATURE);
+        }
+        String orderCode = extractOrderCode(request);
+        if (!StringUtils.hasText(orderCode)) {
+            throw new AppException(PaymentErrorCode.PAYMENT_NOT_FOUND,
+                    "Không tìm thấy mã đơn hàng (RR-XXXXXX) trong nội dung chuyển khoản VietQR.");
+        }
+
+        String refPart = StringUtils.hasText(request.getReferenceCode())
+                ? request.getReferenceCode().trim()
+                : StringUtils.hasText(request.getId()) ? request.getId().trim() : UUID.randomUUID().toString();
+        String idempotencyKey = "VIETQR-" + refPart;
+
+        Optional<PaymentTransactionEntity> existingOpt =
+                paymentTransactionRepository.findByIdempotencyKey(idempotencyKey);
+        if (existingOpt.isPresent() && existingOpt.get().getStatus() == PaymentStatus.SUCCESS) {
+            return PaymentWebhookResponse.from(existingOpt.get(), true);
+        }
+
+        String resolvedUserId = null;
+        Optional<DownstreamSettlementClient.OrderSummary> orderOpt =
+                downstreamSettlementClient.fetchOrderForPayment(orderCode);
+        if (orderOpt.isPresent()) {
+            DownstreamSettlementClient.OrderSummary order = orderOpt.get();
+            if (!"PENDING_PAYMENT".equals(order.status())) {
+                throw new AppException(PaymentErrorCode.PAYMENT_ORDER_NOT_PAYABLE);
+            }
+            if (request.getTransferAmount() < order.totalPayableVnd()) {
+                throw new AppException(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH);
+            }
+            resolvedUserId = order.userId();
+        }
+
+        String txRef = "VIETQR-" + orderCode + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        PaymentTransactionEntity saved = paymentTransactionRepository.saveAndFlush(
+                PaymentTransactionEntity.builder()
+                        .id("tx-" + UUID.randomUUID().toString().substring(0, 8))
+                        .orderCode(orderCode)
+                        .transactionRef(txRef)
+                        .providerTransactionNo(refPart)
+                        .provider(PaymentProvider.VIETQR)
+                        .amountVnd(request.getTransferAmount())
+                        .status(PaymentStatus.SUCCESS)
+                        .idempotencyKey(idempotencyKey)
+                        .signatureVerified(true)
+                        .processedAt(Instant.now())
+                        .build()
+        );
+
+        SettlementOutboxEntity outbox = SettlementOutboxEntity.builder()
+                .id("out-" + UUID.randomUUID().toString().substring(0, 8))
+                .orderCode(saved.getOrderCode())
+                .userId(resolvedUserId)
+                .amountVnd(saved.getAmountVnd())
+                .status("PENDING")
+                .attempts(0)
+                .nextRetryAt(Instant.now())
+                .build();
+        settlementOutboxRepository.save(outbox);
+        dispatchOutboxEntry(outbox);
+
+        return PaymentWebhookResponse.from(saved, false);
+    }
+
+    private void settleVnPayTransaction(PaymentTransactionEntity tx, String providerTransactionNo) {
+        tx.setStatus(PaymentStatus.SUCCESS);
+        tx.setProviderTransactionNo(providerTransactionNo);
+        tx.setSignatureVerified(true);
+        tx.setProcessedAt(Instant.now());
+        PaymentTransactionEntity saved = paymentTransactionRepository.saveAndFlush(tx);
+
+        String resolvedUserId = downstreamSettlementClient.fetchOrderForPayment(saved.getOrderCode())
+                .map(DownstreamSettlementClient.OrderSummary::userId)
+                .orElse(null);
+
+        SettlementOutboxEntity outbox = SettlementOutboxEntity.builder()
+                .id("out-" + UUID.randomUUID().toString().substring(0, 8))
+                .orderCode(saved.getOrderCode())
+                .userId(resolvedUserId)
+                .amountVnd(saved.getAmountVnd())
+                .status("PENDING")
+                .attempts(0)
+                .nextRetryAt(Instant.now())
+                .build();
+        settlementOutboxRepository.save(outbox);
+        dispatchOutboxEntry(outbox);
+    }
+
+    private boolean isValidVietQrWebhookToken(String authorizationHeader, String webhookTokenHeader) {
+        String candidate = null;
+        if (StringUtils.hasText(webhookTokenHeader)) {
+            candidate = webhookTokenHeader.trim();
+        } else if (StringUtils.hasText(authorizationHeader)) {
+            String trimmed = authorizationHeader.trim();
+            if (trimmed.regionMatches(true, 0, "Apikey ", 0, 7)) {
+                candidate = trimmed.substring(7).trim();
+            } else if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                candidate = trimmed.substring(7).trim();
+            }
+        }
+        if (!StringUtils.hasText(candidate) || !StringUtils.hasText(vietqrWebhookToken)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                vietqrWebhookToken.trim().getBytes(StandardCharsets.UTF_8),
+                candidate.getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    private String extractOrderCode(VietQrWebhookRequest request) {
+        for (String source : new String[]{request.getCode(), request.getContent(), request.getDescription()}) {
+            if (!StringUtils.hasText(source)) {
+                continue;
+            }
+            Matcher matcher = ORDER_CODE_PATTERN.matcher(source);
+            if (matcher.find()) {
+                return matcher.group(1).toUpperCase(Locale.ROOT);
+            }
+        }
+        return null;
     }
 
     @Scheduled(fixedDelay = 15000)
@@ -346,6 +654,7 @@ public class PaymentWebhookService {
                 .freeShippingThresholdVnd(s.getFreeShippingThresholdVnd())
                 .vnpayEnabled(s.isVnpayEnabled())
                 .momoEnabled(s.isMomoEnabled())
+                .codEnabled(s.isCodEnabled())
                 .build();
     }
 
@@ -359,6 +668,7 @@ public class PaymentWebhookService {
                 .vnpayVerifyHmac(s.isVnpayVerifyHmac())
                 .momoEnabled(s.isMomoEnabled())
                 .momoVerifyHmac(s.isMomoVerifyHmac())
+                .codEnabled(s.isCodEnabled())
                 .build();
     }
 
@@ -412,19 +722,24 @@ public class PaymentWebhookService {
         String before = "ttl=" + s.getReservationTtlMinutes()
                 + ",freeShip=" + s.getFreeShippingThresholdVnd()
                 + ",vnpay=" + s.isVnpayEnabled()
-                + ",momo=" + s.isMomoEnabled();
+                + ",momo=" + s.isMomoEnabled()
+                + ",cod=" + s.isCodEnabled();
         s.setReservationTtlMinutes(Math.max(1, Math.min(60, dto.getReservationTtlMinutes())));
         s.setFreeShippingThresholdVnd(Math.max(0L, dto.getFreeShippingThresholdVnd()));
         s.setVnpayEnabled(dto.isVnpayEnabled());
         s.setVnpayVerifyHmac(dto.isVnpayVerifyHmac());
         s.setMomoEnabled(dto.isMomoEnabled());
         s.setMomoVerifyHmac(dto.isMomoVerifyHmac());
+        if (dto.getCodEnabled() != null) {
+            s.setCodEnabled(dto.getCodEnabled());
+        }
         systemSettingsRepository.save(s);
 
         String after = "ttl=" + s.getReservationTtlMinutes()
                 + ",freeShip=" + s.getFreeShippingThresholdVnd()
                 + ",vnpay=" + s.isVnpayEnabled()
-                + ",momo=" + s.isMomoEnabled();
+                + ",momo=" + s.isMomoEnabled()
+                + ",cod=" + s.isCodEnabled();
         downstreamSettlementClient.recordAuditLog(
                 actorId,
                 actorEmail,
@@ -439,9 +754,12 @@ public class PaymentWebhookService {
     }
 
     private void ensureProviderEnabled(SystemSettingsEntity settings, PaymentProvider provider) {
-        boolean enabled = provider == PaymentProvider.VNPAY
-                ? settings.isVnpayEnabled()
-                : settings.isMomoEnabled();
+        boolean enabled = switch (provider) {
+            case VNPAY -> settings.isVnpayEnabled();
+            case MOMO -> settings.isMomoEnabled();
+            case COD -> settings.isCodEnabled();
+            case VIETQR -> true;
+        };
         if (!enabled) {
             throw new AppException(PaymentErrorCode.PAYMENT_PROVIDER_DISABLED);
         }
