@@ -242,6 +242,9 @@ public class PaymentWebhookService {
         if (orderUpdated && customerUpdated) {
             entry.setStatus("DELIVERED");
             entry.setLastError(null);
+            downstreamSettlementClient.notifyOrderEmail(
+                    entry.getUserId(), entry.getOrderCode(), entry.getAmountVnd(), "PAID"
+            );
         } else {
             int nextAttempts = entry.getAttempts() + 1;
             entry.setAttempts(nextAttempts);
@@ -379,6 +382,11 @@ public class PaymentWebhookService {
         PaymentTransactionEntity saved = paymentTransactionRepository.save(tx);
 
         downstreamSettlementClient.notifyOrderRefunded(saved.getOrderCode());
+        settlementOutboxRepository.findByOrderCode(saved.getOrderCode()).stream()
+                .findFirst()
+                .ifPresent(outbox -> downstreamSettlementClient.notifyOrderEmail(
+                        outbox.getUserId(), saved.getOrderCode(), saved.getAmountVnd(), "REFUNDED"
+                ));
         String detailReason = StringUtils.hasText(reason) ? " (Lý do: " + reason.trim() + ")" : "";
         downstreamSettlementClient.recordAuditLog(
                 actorId,

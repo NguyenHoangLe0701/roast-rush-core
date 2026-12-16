@@ -176,4 +176,26 @@ public class DownstreamSettlementClient {
             log.warn("Failed to send audit log {} for target {}: {}", action, targetId, ex.getMessage());
         }
     }
+
+    public void notifyOrderEmail(String userId, String orderCode, long amountVnd, String eventType) {
+        if (!enabled || !StringUtils.hasText(userId) || !StringUtils.hasText(orderCode)) {
+            return;
+        }
+        try {
+            authClient.post()
+                    .uri("/api/v1/internal/notifications/order-email")
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "userId", userId,
+                            "orderCode", orderCode,
+                            "amountVnd", amountVnd,
+                            "eventType", eventType
+                    ))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            log.warn("Failed to send {} email notification for order {}: {}", eventType, orderCode, ex.getMessage());
+        }
+    }
 }
