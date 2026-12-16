@@ -12,7 +12,7 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ---
 
-## Bảng Tiến Độ Tổng Quan (8 Đợt — 21 Commit)
+## Bảng Tiến Độ Tổng Quan (12 Đợt — 29 Commit)
 
 | Đợt | Task | Nội dung chính | Trạng thái | Tên Commit Tiếng Việt Gợi Ý |
 | :---: | :---: | :--- | :---: | :--- |
@@ -33,10 +33,18 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **5** | **5.3** | Gửi Email thật (SMTP/MailHog) cho OTP Quên mật khẩu & thông báo đơn hàng | `[x]` | `feat(mail): tích hợp gửi email smtp thật cho otp quên mật khẩu và đơn hàng` |
 | **6** | **6.1** | Thanh toán COD, ký VNPay HMAC v2.1.0 & Webhook biến động chuyển khoản VietQR | `[x]` | `feat(payment-real): bổ sung thanh toán cod, vnpay chuẩn v2.1.0 và webhook vietqr` |
 | **6** | **6.2** | Sổ địa chỉ giao hàng nhiều địa chỉ & Tra cứu đơn bằng Mã đơn + SĐT | `[x]` | `feat(checkout-crm): xây dựng sổ địa chỉ khách hàng và tra cứu đơn công khai` |
-| **7** | **7.1** | Nâng cấp Voucher (giới hạn lượt dùng, hạn sử dụng, mức giảm tối đa) | `[ ]` | `feat(voucher): bổ sung hạn sử dụng, lượt dùng tối đa và quản lý bật tắt voucher` |
-| **7** | **7.2** | Xuất CSV phía Server, Thông báo Admin thật, Retry Outbox & Duyệt đánh giá | `[ ]` | `feat(admin-tools): bổ sung xuất csv server, thông báo admin thật và kiểm duyệt` |
+| **7** | **7.1** | Nâng cấp Voucher (giới hạn lượt dùng, hạn sử dụng, mức giảm tối đa) | `[x]` | `feat(voucher): bổ sung hạn sử dụng, lượt dùng tối đa và quản lý bật tắt voucher` |
+| **7** | **7.2** | Xuất CSV phía Server, Thông báo Admin thật, Retry Outbox & Duyệt đánh giá | `[x]` | `feat(admin-tools): bổ sung xuất csv server, thông báo admin thật và kiểm duyệt` |
 | **8** | **8.1** | Xóa hẳn `mockData.ts`, Code-splitting Admin, trang 404 & Error Boundary | `[ ]` | `refactor(frontend-prod): xóa bỏ mockdata, tối ưu bundle và hoàn thiện xử lý lỗi` |
 | **8** | **8.2** | Docker volume lưu ảnh bền vững, kích hoạt Flyway prod & cấu hình CORS env | `[ ]` | `chore(infra): cấu hình volume lưu ảnh, kích hoạt flyway và cors cho production` |
+| **9** | **9.1** | Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ) | `[ ]` | `feat(messaging): chuyển xử lý thanh toán và gửi email sang kafka event-driven` |
+| **9** | **9.2** | Resilience4j Circuit Breaker, Redis Rate Limiter tại Gateway & Cache Catalog | `[ ]` | `feat(resilience): thêm circuit breaker, rate limit phân tán và cache danh mục redis` |
+| **10** | **10.1** | Lưu trữ ảnh trên Cloud Object Storage (MinIO / S3 / R2) thay Local Disk | `[ ]` | `feat(storage): chuyển tải ảnh sản phẩm sang object storage chuẩn s3` |
+| **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, xác thực Email đăng ký & Security Headers | `[ ]` | `security(hardening): tách database độc lập, xác thực email và siết bảo mật production` |
+| **11** | **11.1** | Distributed Tracing (OpenTelemetry) & Log JSON tập trung (Loki / Tempo) | `[ ]` | `feat(observability): tích hợp opentelemetry tracing và chuẩn hóa log json tập trung` |
+| **11** | **11.2** | Metrics Prometheus, Dashboard Grafana & Cảnh báo Outbox/5xx | `[ ]` | `feat(monitoring): thiết lập dashboard grafana, prometheus metrics và cảnh báo sự cố` |
+| **12** | **12.1** | Testcontainers (MySQL/Redis thật), k6 Load Test Flash Sale & Playwright E2E | `[ ]` | `test(e2e-load): chạy kiểm thử tích hợp testcontainers, tải cao k6 và playwright e2e` |
+| **12** | **12.2** | Reverse Proxy HTTPS, Graceful Shutdown, vá lỗ hổng Trivy & Backup/DR | `[ ]` | `chore(deploy): cấu hình https zero-downtime, vá lỗ hổng docker và backup dữ liệu` |
 
 ---
 
@@ -403,11 +411,14 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 7 — Hoàn Thiện Vận Hành Admin & Chính Sách Khuyến Mãi Nâng Cao
 
-### - [ ] Task 7.1: Nâng cấp Voucher (Giới hạn lượt dùng, Hạn sử dụng, Mức giảm tối đa)
-- [ ] Bổ sung `max_discount_vnd`, `usage_limit`, `used_count`, `starts_at`, `expires_at`, `active` trên DB và giao diện quản lý `AdminVouchersTab.tsx`.
+### - [x] Task 7.1: Nâng cấp Voucher (Giới hạn lượt dùng, Hạn sử dụng, Mức giảm tối đa)
+- [x] Bổ sung `max_discount_vnd`, `usage_limit`, `used_count`, `starts_at`, `expires_at`, `active` trên DB (`product-service`), kiểm tra đầy đủ điều kiện hiệu lực khi validate/quote và tăng `used_count` tự động từ `order-service`.
+- [x] Nâng cấp `AdminVouchersTab.tsx`: tạo/sửa Voucher đầy đủ giới hạn lượt dùng, lịch hiệu lực, thanh tiến độ lượt dùng và bật/tắt tức thời.
 
-### - [ ] Task 7.2: Công cụ Vận hành Admin (CSV Server, Thông báo thật, Retry Outbox, Duyệt Review)
-- [ ] Xuất CSV từ Backend theo bộ lọc, chuông thông báo thật trên `AdminHeader.tsx`, xem/retry bảng `settlement_outbox`, và màn hình kiểm duyệt đánh giá.
+### - [x] Task 7.2: Công cụ Vận hành Admin (CSV Server, Thông báo thật, Retry Outbox, Duyệt Review)
+- [x] Xuất CSV từ Backend theo bộ lọc (`GET /api/v1/admin/orders/export`, `GET /api/v1/admin/customers/export`) nối vào `AdminDashboardPage.tsx` và `AdminCustomersTab.tsx`.
+- [x] Giám sát & thử gửi lại thủ công bảng `settlement_outbox` (`GET /api/v1/admin/payments/outbox`, `POST /api/v1/admin/payments/outbox/{id}/retry`) trên `AdminPaymentsTab.tsx`.
+- [x] Tạo màn hình kiểm duyệt đánh giá sản phẩm & xem danh sách Newsletter (`AdminReviewsTab.tsx` + `/api/v1/admin/reviews`), và gắn chuông thông báo vận hành thật trên `AdminHeader.tsx`.
 
 ---
 
@@ -418,6 +429,58 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ### - [ ] Task 8.2: Bền vững dữ liệu & Hạ tầng Deploy Production
 - [ ] Gắn Docker volume cho `uploads/products`, kích hoạt Flyway cho profile `mysql`/`prod`, và cấu hình `CORS_ALLOWED_ORIGINS` qua biến môi trường.
+
+---
+
+## Đợt 9 — Kiến trúc Bất đồng bộ (Event-Driven) & Chống Sập Dây Chuyền (Resilience)
+
+### - [ ] Task 9.1: Event-Driven với Kafka / Redpanda, Outbox Relay & Dead-Letter Queue (DLQ)
+- [ ] Phát sự kiện `order.paid`, `order.cod-confirmed`, `order.refunded`, `order.expired` từ bảng Outbox lên Kafka/Redpanda thay cho gọi HTTP đồng bộ giữa `payment-service`, `order-service` và `auth-service`.
+- [ ] Cài đặt Consumer idempotent kèm cơ chế Retry theo cấp số nhân và Dead-Letter Queue (DLQ) để không mất sự kiện cộng điểm thành viên hoặc gửi email.
+
+### - [ ] Task 9.2: Resilience4j, Distributed Rate Limiter tại Gateway & Redis Cache
+- [ ] Tích hợp Resilience4j (`CircuitBreaker`, `TimeLimiter`, `Bulkhead`) cho toàn bộ `RestClient` liên service.
+- [ ] Cấu hình **Redis Token-Bucket Rate Limiter** tại `api-gateway` cho `/api/v1/orders/reserve`, `/api/v1/flash-sales/**`, `/api/v1/auth/**` thay bộ đếm in-memory.
+- [ ] Thêm Redis Cache + Cache Invalidation cho danh mục sản phẩm (`GET /api/v1/products`) khi Admin thêm/sửa sản phẩm hoặc đổi tồn kho.
+
+---
+
+## Đợt 10 — Lưu Trữ Đám Mây (S3/MinIO), Tách DB Độc Lập & Bảo Mật Nâng Cao
+
+### - [ ] Task 10.1: Chuyển Upload Ảnh sang Object Storage (MinIO / AWS S3 / Cloudflare R2)
+- [ ] Thay lưu ảnh trên local disk bằng S3-compatible storage để hỗ trợ scale nhiều instance `product-service`.
+- [ ] Kiểm tra magic bytes tệp ảnh, giới hạn kích thước và tự động tối ưu/nén ảnh WebP khi tải lên.
+
+### - [ ] Task 10.2: Tách 4 Database Độc Lập, Tối Ưu Index & Bảo Mật Tài Khoản
+- [ ] Tách 4 database/schema độc lập (`auth_db`, `product_db`, `order_db`, `payment_db`) và bổ sung composite index cho các truy vấn lọc/phân trang lớn.
+- [ ] Bổ sung xác thực Email (OTP kích hoạt) khi đăng ký tài khoản mới và trang quản lý phiên đăng nhập/thiết bị (`Active Sessions`) trên `ProfilePage.tsx`.
+- [ ] Thêm HTTP Security Headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`) tại Gateway/Nginx và ẩn dữ liệu nhạy cảm (PII masking) trong log.
+
+---
+
+## Đợt 11 — Quan Sát Hệ Thống (Observability: Tracing, Metrics, Logging & Cảnh báo)
+
+### - [ ] Task 11.1: Distributed Tracing (OpenTelemetry) & Log JSON Tập Trung
+- [ ] Tích hợp Micrometer Tracing + OpenTelemetry truyền `traceId` / `spanId` xuyên suốt từ `api-gateway` qua các microservice và điền vào `ApiResponse.traceId`.
+- [ ] Chuẩn hóa định dạng JSON logging và gom log tập trung bằng Grafana Loki + Tempo/Jaeger.
+
+### - [ ] Task 11.2: Metrics Prometheus, Dashboard Grafana & Alerting
+- [ ] Mở endpoint `/actuator/prometheus` cho cả 5 service; xây dựng Dashboard Grafana theo dõi RPS, độ trễ p95/p99, lỗi 5xx, HikariCP pool, Redis Flash Sale và backlog `settlement_outbox`.
+- [ ] Cấu hình Alerting qua Telegram/Slack/Email khi tỷ lệ lỗi 5xx tăng cao hoặc xuất hiện bản ghi Outbox/DLQ thất bại.
+
+---
+
+## Đợt 12 — Kiểm Thử Thực Chiến & Triển Khai Production Zero-Downtime
+
+### - [ ] Task 12.1: Testcontainers (MySQL 8 + Redis 7), k6 Load Test & Playwright E2E
+- [ ] Bổ sung bộ Integration Test chạy trên **Testcontainers (MySQL 8 + Redis 7 thật)** để xác minh Flyway migration, `@Version` Optimistic Locking và Lua Script Flash Sale.
+- [ ] Chạy kịch bản **k6 Load Test** mô phỏng 500–1.000 người dùng săn Flash Sale đồng thời + bắn webhook trùng lặp (đảm bảo `0 oversell`, `0 double-charge`).
+- [ ] Xây dựng bộ **Playwright E2E** kiểm tra tự động các luồng: Đăng ký → Săn Flash Sale → Checkout COD/VNPay/VietQR → Tra cứu công khai → Admin vận hành/hoàn tiền.
+
+### - [ ] Task 12.2: Deploy HTTPS Zero-Downtime, Vá Lỗ Hổng Docker & Backup/DR
+- [ ] Cấu hình Reverse Proxy Nginx/Caddy với SSL/HTTPS tự động, `server.shutdown=graceful` và health `liveness`/`readiness` probes cho deploy không gián đoạn.
+- [ ] Nâng cấp base image Docker / Alpine trong Dockerfile để xử lý toàn bộ lỗ hổng CRITICAL/HIGH từ Trivy scan.
+- [ ] Thiết lập script backup MySQL tự động hàng ngày (lên S3/MinIO) kèm quy trình kiểm thử khôi phục dữ liệu (Disaster Recovery).
 
 ---
 
