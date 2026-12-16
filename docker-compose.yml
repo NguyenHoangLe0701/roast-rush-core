@@ -192,6 +192,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-roastrush_pass_2026}
       INTERSERVICE_ENABLED: "true"
       PRODUCT_SERVICE_URL: http://product-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8084
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
@@ -223,6 +224,10 @@ services:
       INTERSERVICE_ENABLED: "true"
       ORDER_SERVICE_URL: http://order-service:8083
       AUTH_SERVICE_URL: http://auth-service:8081
+      VIETQR_BANK_ID: ${VIETQR_BANK_ID:-VCB}
+      VIETQR_ACCOUNT_NO: ${VIETQR_ACCOUNT_NO:-1029384756}
+      VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-CTCP CA PHE DAC SAN ROASTRUSH}
+      PAYMENT_RETURN_URL: ${PAYMENT_RETURN_URL:-http://localhost:5173/orders}
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net

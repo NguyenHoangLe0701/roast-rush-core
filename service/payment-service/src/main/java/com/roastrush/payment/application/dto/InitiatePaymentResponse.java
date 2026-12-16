@@ -15,7 +15,12 @@ public class InitiatePaymentResponse {
     private String transactionRef;
     private PaymentProvider provider;
     private String paymentUrl;
-    private String signature;
+    private String qrImageUrl;
+    private long amountVnd;
+    private String bankName;
+    private String accountNo;
+    private String accountName;
+    private String transferContent;
     private String idempotencyKey;
     private String expiresAt;
 }

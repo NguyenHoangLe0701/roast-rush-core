@@ -1,6 +1,9 @@
 package com.roastrush.payment.infrastructure.client;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.roastrush.common.exception.AppException;
 import com.roastrush.common.security.InternalServiceAuthFilter;
+import com.roastrush.payment.domain.model.PaymentErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -8,12 +11,14 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Notifies order-service (mark PAID + confirm reservation) and auth-service (accumulate spend + tier upgrade)
- * after an HMAC-verified payment settles.
+ * Fetches authoritative order totals before payment settlement and notifies order-service / auth-service
+ * after HMAC-verified payment settles.
  */
 @Slf4j
 @Component
@@ -46,9 +51,47 @@ public class DownstreamSettlementClient {
                 : null;
     }
 
-    public void notifyOrderPaid(String orderCode) {
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public record OrderSummary(String orderCode, String userId, String status, long totalPayableVnd) {}
+
+    public Optional<OrderSummary> fetchOrderForPayment(String orderCode) {
         if (!enabled || !StringUtils.hasText(orderCode)) {
-            return;
+            return Optional.empty();
+        }
+        try {
+            JsonNode root = orderClient.get()
+                    .uri("/api/v1/internal/orders/{orderCode}", orderCode)
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (root == null || !root.path("success").asBoolean(false)) {
+                throw new AppException(PaymentErrorCode.PAYMENT_ORDER_NOT_PAYABLE);
+            }
+            JsonNode data = root.path("data");
+            return Optional.of(new OrderSummary(
+                    data.path("orderCode").asText(orderCode),
+                    data.path("userId").asText(""),
+                    data.path("status").asText(""),
+                    data.path("totalPayableVnd").asLong(0L)
+            ));
+        } catch (RestClientResponseException ex) {
+            throw new AppException(PaymentErrorCode.PAYMENT_ORDER_NOT_PAYABLE,
+                    "Không tìm thấy đơn hàng hoặc không thể xác thực trạng thái đơn hàng.");
+        } catch (AppException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Could not fetch order {} from order-service: {}", orderCode, ex.getMessage());
+            throw new AppException(PaymentErrorCode.PAYMENT_ORDER_NOT_PAYABLE,
+                    "Không thể kết nối order-service để xác thực đơn hàng.");
+        }
+    }
+
+    public boolean notifyOrderPaid(String orderCode) {
+        if (!enabled || !StringUtils.hasText(orderCode)) {
+            return true;
         }
         try {
             orderClient.post()
@@ -56,14 +99,16 @@ public class DownstreamSettlementClient {
                     .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
                     .retrieve()
                     .toBodilessEntity();
+            return true;
         } catch (Exception ex) {
             log.warn("Failed to notify order-service mark-paid for {}: {}", orderCode, ex.getMessage());
+            return false;
         }
     }
 
-    public void notifyCustomerPurchase(String userId, long amountVnd) {
+    public boolean notifyCustomerPurchase(String userId, long amountVnd) {
         if (!enabled || !StringUtils.hasText(userId) || amountVnd <= 0) {
-            return;
+            return true;
         }
         try {
             authClient.post()
@@ -73,8 +118,10 @@ public class DownstreamSettlementClient {
                     .body(Map.of("amountVnd", amountVnd))
                     .retrieve()
                     .toBodilessEntity();
+            return true;
         } catch (Exception ex) {
             log.warn("Failed to notify auth-service purchase for user {}: {}", userId, ex.getMessage());
+            return false;
         }
     }
 }

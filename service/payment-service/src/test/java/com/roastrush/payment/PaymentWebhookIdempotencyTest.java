@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.roastrush.payment.application.dto.PaymentWebhookRequest;
 import com.roastrush.payment.domain.model.PaymentProvider;
 import com.roastrush.payment.domain.repository.PaymentTransactionRepository;
+import com.roastrush.payment.domain.repository.SettlementOutboxRepository;
 import com.roastrush.payment.infrastructure.crypto.HmacSignatureService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,9 @@ class PaymentWebhookIdempotencyTest {
     @Autowired
     private PaymentTransactionRepository paymentTransactionRepository;
 
+    @Autowired
+    private SettlementOutboxRepository settlementOutboxRepository;
+
     @Test
     @DisplayName("1. Valid HMAC-SHA512 VNPay webhook settles payment & marks signatureVerified=true")
     void validVnPayWebhook_settlesPayment() throws Exception {
@@ -63,6 +67,13 @@ class PaymentWebhookIdempotencyTest {
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.signatureVerified").value(true))
                 .andExpect(jsonPath("$.data.idempotentReplay").value(false));
+
+        assertThat(settlementOutboxRepository.findByOrderCode(orderCode)).hasSize(1);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/payments/status/{orderCode}", orderCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.amountVnd").value(amount));
     }
 
     @Test
@@ -121,14 +132,20 @@ class PaymentWebhookIdempotencyTest {
     }
 
     @Test
-    @DisplayName("4. Payment initiation, public settings & RBAC on admin settings succeed")
+    @DisplayName("4. Payment initiation returns QR/URL WITHOUT HMAC signature, rejects disabled provider & RBAC works")
     void initiatePaymentAndUpdateSettings_succeed() throws Exception {
         mockMvc.perform(post("/api/v1/payments/initiate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"orderCode\":\"RR-INIT-01\",\"provider\":\"VNPAY\",\"amountVnd\":890000}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.transactionRef").isNotEmpty())
-                .andExpect(jsonPath("$.data.signature").isNotEmpty());
+                .andExpect(jsonPath("$.data.paymentUrl").isNotEmpty())
+                .andExpect(jsonPath("$.data.qrImageUrl").isNotEmpty())
+                .andExpect(jsonPath("$.data.signature").doesNotExist());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/payments/status/RR-INIT-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("INITIATED"));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/settings/public"))
                 .andExpect(status().isOk())
@@ -150,6 +167,20 @@ class PaymentWebhookIdempotencyTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reservationTtlMinutes").value(20))
                 .andExpect(jsonPath("$.data.momoEnabled").value(false));
+
+        mockMvc.perform(post("/api/v1/payments/initiate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderCode\":\"RR-INIT-02\",\"provider\":\"MOMO\",\"amountVnd\":450000}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("PAYMENT_PROVIDER_DISABLED"));
+
+        // Restore momoEnabled = true so test order doesn't interfere with other runs
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/settings")
+                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Email", "admin@roastrush.vn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationTtlMinutes\":15,\"freeShippingThresholdVnd\":500000,\"vnpayEnabled\":true,\"vnpayVerifyHmac\":true,\"momoEnabled\":true,\"momoVerifyHmac\":true}"))
+                .andExpect(status().isOk());
     }
 }
 

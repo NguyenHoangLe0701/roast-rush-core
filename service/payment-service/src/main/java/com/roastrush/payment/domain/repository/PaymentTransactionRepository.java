@@ -9,6 +9,10 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     Optional<PaymentTransactionEntity> findByIdempotencyKey(String idempotencyKey);
 
+    Optional<PaymentTransactionEntity> findTopByOrderCodeOrderByProcessedAtDesc(String orderCode);
+
+    Optional<PaymentTransactionEntity> findTopByOrderCodeOrderByCreatedAtDesc(String orderCode);
+
     long countByIdempotencyKey(String idempotencyKey);
 }
 

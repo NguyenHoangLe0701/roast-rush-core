@@ -29,6 +29,10 @@ app:
   payment:
     vnpay-hmac-secret: ${VNPAY_HMAC_SECRET:roastrush_vnpay_local_sandbox_verification_passphrase_2026}
     momo-hmac-secret: ${MOMO_HMAC_SECRET:roastrush_momo_local_sandbox_verification_passphrase_2026}
+    vietqr-bank-id: ${VIETQR_BANK_ID:VCB}
+    vietqr-account-no: ${VIETQR_ACCOUNT_NO:1029384756}
+    vietqr-account-name: ${VIETQR_ACCOUNT_NAME:CTCP CA PHE DAC SAN ROASTRUSH}
+    return-url: ${PAYMENT_RETURN_URL:http://localhost:5173/orders}
 
 ---
 spring:

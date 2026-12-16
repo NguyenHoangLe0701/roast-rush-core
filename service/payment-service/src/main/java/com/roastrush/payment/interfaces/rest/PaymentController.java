@@ -39,6 +39,11 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.ok(msg, response));
     }
 
+    @GetMapping("/payments/status/{orderCode}")
+    public ResponseEntity<ApiResponse<PaymentStatusDto>> getPaymentStatus(@PathVariable String orderCode) {
+        return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.getPaymentStatusByOrderCode(orderCode)));
+    }
+
     @GetMapping("/settings/public")
     public ResponseEntity<ApiResponse<PublicSettingsDto>> getPublicSettings() {
         return ResponseEntity.ok(ApiResponse.ok(paymentWebhookService.getPublicSettings()));
