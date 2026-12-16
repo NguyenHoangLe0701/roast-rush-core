@@ -14,6 +14,7 @@ import {
   ProductSku,
   ReservationStatus,
   StockReservation,
+  UserAddress,
 } from '../types/domain.types';
 import {
   formatVnd,
@@ -73,6 +74,7 @@ export interface SystemSettingsConfig {
   vnpayVerifyHmac: boolean;
   momoEnabled: boolean;
   momoVerifyHmac: boolean;
+  codEnabled: boolean;
 }
 
 export interface ToastNotification {
@@ -120,6 +122,7 @@ const DEFAULT_SYSTEM_SETTINGS: SystemSettingsConfig = {
   vnpayVerifyHmac: true,
   momoEnabled: true,
   momoVerifyHmac: true,
+  codEnabled: true,
 };
 
 const EMPTY_LIVE_CAMPAIGN: FlashSaleCampaign = {
@@ -194,6 +197,8 @@ interface RoastRushContextValue {
   updateUserProfile: (updates: Partial<UserProfile>) => Promise<void>;
   logoutUser: () => void;
   refreshCustomersFromBackend: () => Promise<void>;
+  userAddresses: UserAddress[];
+  refreshUserAddresses: () => Promise<void>;
   // Products & Flash Sale
   campaign: FlashSaleCampaign;
   products: Product[];
@@ -282,7 +287,8 @@ interface RoastRushContextValue {
     province?: string;
     deliveryNote?: string;
   }) => Promise<{ orderCode: string; payment: InitiatePaymentResponseDto } | null>;
-  completePaidCheckout: (orderCode: string) => Promise<void>;
+  completePaidCheckout: (orderCode: string, mode?: 'PAID' | 'COD') => Promise<void>;
+  reorderFromOrder: (order: Order) => void;
 }
 
 const PAGE_TO_PATH: Record<ActivePage, string> = {
@@ -451,6 +457,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransaction[]>([]);
   const [customers, setCustomers] = useState<CustomerMember[]>([]);
   const [systemSettings, setSystemSettings] = useState<SystemSettingsConfig>(DEFAULT_SYSTEM_SETTINGS);
+  const [userAddresses, setUserAddresses] = useState<UserAddress[]>([]);
   const [activeReservation, setActiveReservation] = useState<StockReservation | null>(() => {
     const saved = loadFromStorage<StockReservation | null>('roastrush_reservation', null);
     if (!saved || saved.status !== ReservationStatus.HOLDING) return null;
@@ -566,6 +573,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         freeShippingThresholdVnd: pubSetRes.value.data.freeShippingThresholdVnd,
         vnpayEnabled: pubSetRes.value.data.vnpayEnabled,
         momoEnabled: pubSetRes.value.data.momoEnabled,
+        codEnabled: pubSetRes.value.data.codEnabled !== false,
       }));
     }
   };
@@ -601,7 +609,11 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setPaymentTransactions(payRes.value.data);
     }
     if (setRes.status === 'fulfilled' && setRes.value.success && setRes.value.data) {
-      setSystemSettings(setRes.value.data);
+      setSystemSettings((prev) => ({
+        ...prev,
+        ...setRes.value.data,
+        codEnabled: setRes.value.data.codEnabled !== false,
+      }));
     }
   };
 
@@ -621,7 +633,19 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const refreshUserAddresses = async () => {
+    try {
+      const addrRes = await authApi.getAddressesApi();
+      if (addrRes.success && Array.isArray(addrRes.data)) {
+        setUserAddresses(addrRes.data);
+      }
+    } catch {
+      // Keep current address list on transient error
+    }
+  };
+
   const hydrateUserEngagementData = async (userId: string) => {
+    void refreshUserAddresses();
     try {
       const wlRes = await storefrontApi.getWishlistApi();
       if (wlRes.success && Array.isArray(wlRes.data)) {
@@ -715,6 +739,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setOrderHistory([]);
       setCustomers([]);
       setPaymentTransactions([]);
+      setUserAddresses([]);
       setActiveReservation(null);
       setAppliedVoucher(null);
       localStorage.removeItem('roastrush_reservation');
@@ -916,6 +941,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setOrderHistory([]);
     setCustomers([]);
     setPaymentTransactions([]);
+    setUserAddresses([]);
     setActiveReservation(null);
     setAppliedVoucher(null);
     localStorage.removeItem('roastrush_reservation');
@@ -1819,6 +1845,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           province: buyerProvince,
           deliveryNote: customShipping?.deliveryNote,
           voucherCode: appliedVoucher?.code,
+          paymentMethod: selectedProvider,
           items: mappedItems,
         });
         if (updateRes.success && updateRes.data) {
@@ -1844,6 +1871,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           totalPayableVnd: clientEstimateTotal,
           ttlMinutes: systemSettings.reservationTtlMinutes || 15,
           voucherCode: appliedVoucher?.code,
+          paymentMethod: selectedProvider,
           items: mappedItems,
         });
         if (orderRes.success && orderRes.data?.orderCode) {
@@ -1868,6 +1896,9 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
 
       if (initRes.success && initRes.data) {
+        if (initRes.data.codConfirmed) {
+          await completePaidCheckout(orderCode, 'COD');
+        }
         return { orderCode, payment: initRes.data };
       }
 
@@ -1885,7 +1916,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const completePaidCheckout = async (orderCode: string) => {
+  const completePaidCheckout = async (orderCode: string, mode: 'PAID' | 'COD' = 'PAID') => {
     await refreshCustomersFromBackend();
     if (currentUser?.id) {
       void storefrontApi.clearCartApi().catch(() => {});
@@ -1895,8 +1926,90 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCartItems([]);
     setAppliedVoucher(null);
     setCurrentIdempotencyKey(generateIdempotencyKey());
-    showToast('success', `Đơn hàng #${orderCode} đã được xác nhận thanh toán thành công!`);
+    showToast(
+      'success',
+      mode === 'COD'
+        ? `Đặt hàng COD #${orderCode} thành công! Đơn đang được xưởng rang chuẩn bị.`
+        : `Đơn hàng #${orderCode} đã được xác nhận thanh toán thành công!`
+    );
     setActivePage('ORDERS');
+  };
+
+  const reorderFromOrder = (order: Order) => {
+    let addedCount = 0;
+    let skippedCount = 0;
+    const linesToAdd: CartItem[] = [];
+
+    for (const ordItem of order.items) {
+      let matchedProduct: Product | undefined;
+      let matchedSku: ProductSku | undefined;
+      for (const prod of products) {
+        const sku = prod.skus.find((s) => s.id === ordItem.skuId || s.skuCode === ordItem.skuCode);
+        if (sku) {
+          matchedProduct = prod;
+          matchedSku = sku;
+          break;
+        }
+      }
+      if (!matchedProduct || !matchedSku) {
+        matchedProduct = products.find(
+          (p) => p.name.toLowerCase() === ordItem.productName.toLowerCase()
+        );
+        matchedSku = matchedProduct?.skus.find((s) => s.availableStock > 0) || matchedProduct?.skus[0];
+      }
+
+      if (!matchedProduct || !matchedSku || matchedSku.availableStock <= 0) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const qty = Math.max(1, Math.min(ordItem.quantity, matchedSku.availableStock));
+      linesToAdd.push({
+        skuId: matchedSku.id,
+        productId: matchedProduct.id,
+        productName: matchedProduct.name,
+        skuCode: matchedSku.skuCode,
+        thumbnailUrl: matchedProduct.thumbnailUrl,
+        weightGrams: matchedSku.weightGrams || ordItem.weightGrams || 250,
+        grindOption: (ordItem.grindOption as GrindOption) || GrindOption.WHOLE_BEAN,
+        quantity: qty,
+        unitPriceVnd: matchedSku.basePriceVnd,
+        isFlashSaleApplied: false,
+        subtotalVnd: matchedSku.basePriceVnd * qty,
+        maxAllowedQuantity: matchedSku.availableStock,
+      });
+      addedCount += 1;
+    }
+
+    if (linesToAdd.length === 0) {
+      showToast('error', 'Các sản phẩm trong đơn hàng này hiện đã hết hàng hoặc ngừng kinh doanh.');
+      return;
+    }
+
+    setCartItems((prev) => {
+      let next = [...prev];
+      for (const line of linesToAdd) {
+        const idx = next.findIndex((c) => isSameCartLine(c, line));
+        if (idx >= 0) {
+          const updatedQty = Math.min(line.maxAllowedQuantity, next[idx].quantity + line.quantity);
+          next[idx] = {
+            ...next[idx],
+            quantity: updatedQty,
+            subtotalVnd: updatedQty * next[idx].unitPriceVnd,
+          };
+        } else {
+          next.push(line);
+        }
+      }
+      return next;
+    });
+
+    if (skippedCount > 0) {
+      showToast('warn', `Đã thêm ${addedCount} món vào giỏ (${skippedCount} món đã hết hàng).`);
+    } else {
+      showToast('success', `Đã thêm lại ${addedCount} sản phẩm từ đơn #${order.orderCode} vào giỏ hàng.`);
+    }
+    setActivePage('CHECKOUT');
   };
 
   return (
@@ -1920,6 +2033,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updateUserProfile,
         logoutUser,
         refreshCustomersFromBackend,
+        userAddresses,
+        refreshUserAddresses,
         campaign,
         products,
         selectedGrind,
@@ -1971,6 +2086,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         manualReleaseReservation,
         initiateCheckoutPayment,
         completePaidCheckout,
+        reorderFromOrder,
       }}
     >
       {children}
