@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 public enum ProductErrorCode implements ErrorCode {
 
     PRODUCT_NOT_FOUND("PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm hạt cà phê.", HttpStatus.NOT_FOUND),
+    PRODUCT_OUT_OF_STOCK("PRODUCT_OUT_OF_STOCK", "Sản phẩm không đủ số lượng tồn kho.", HttpStatus.CONFLICT),
     FLASH_SALE_ITEM_NOT_FOUND("FLASH_SALE_ITEM_NOT_FOUND", "Không tìm thấy suất Flash Sale.", HttpStatus.NOT_FOUND),
     FLASH_SALE_SOLD_OUT("FLASH_SALE_SOLD_OUT", "Rất tiếc, suất Flash Sale đã hết hàng.", HttpStatus.CONFLICT),
     FLASH_SALE_QUOTA_EXCEEDED("FLASH_SALE_QUOTA_EXCEEDED", "Bạn đã vượt quá giới hạn số túi tối đa cho mỗi khách hàng.", HttpStatus.CONFLICT),

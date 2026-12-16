@@ -125,4 +125,25 @@ public class ProductCatalogController {
     ) {
         return ResponseEntity.ok(ApiResponse.ok(service.validateVoucher(request)));
     }
+
+    @PostMapping("/internal/pricing/quote")
+    public ResponseEntity<ApiResponse<PricingQuoteResponse>> quotePricing(
+            @Valid @RequestBody PricingQuoteRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(service.quoteOrderPricing(request)));
+    }
+
+    @PostMapping("/internal/catalog/reserve")
+    public ResponseEntity<ApiResponse<ProductDto>> reserveCatalogStock(
+            @Valid @RequestBody CatalogStockRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã trừ tồn kho sản phẩm.", service.reserveCatalogStock(request)));
+    }
+
+    @PostMapping("/internal/catalog/release")
+    public ResponseEntity<ApiResponse<ProductDto>> releaseCatalogStock(
+            @Valid @RequestBody CatalogStockRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã hoàn tồn kho sản phẩm.", service.releaseCatalogStock(request)));
+    }
 }

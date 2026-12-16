@@ -250,5 +250,42 @@ class FlashSaleConcurrencyIntegrationTest {
                 .andExpect(jsonPath("$.data.coffeeMetadata.tastingNotes[0]").value("Blackcurrant"))
                 .andExpect(jsonPath("$.data.skus[0].skuCode").value("KEN-AA-TEST"));
     }
+
+    @Test
+    @DisplayName("7. Internal pricing quote & catalog reserve/release enforce X-Internal-Secret and prevent oversell")
+    void internalQuoteAndCatalogStock_enforced() throws Exception {
+        String quoteBody = "{\"items\":[{\"skuId\":\"sku-prod-02\",\"quantity\":1,\"weightGrams\":250}],\"voucherCode\":\"ROAST50K\"}";
+        mockMvc.perform(post("/api/v1/internal/pricing/quote")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(quoteBody))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/internal/pricing/quote")
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(quoteBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.subtotalAmountVnd").value(680000))
+                .andExpect(jsonPath("$.data.discountAmountVnd").value(50000));
+
+        mockMvc.perform(post("/api/v1/internal/catalog/reserve")
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"skuId\":\"sku-prod-02\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/internal/catalog/reserve")
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"skuId\":\"sku-prod-02\",\"quantity\":9999}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("PRODUCT_OUT_OF_STOCK"));
+
+        mockMvc.perform(post("/api/v1/internal/catalog/release")
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"skuId\":\"sku-prod-02\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+    }
 }
 

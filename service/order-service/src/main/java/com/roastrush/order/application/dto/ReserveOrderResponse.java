@@ -19,5 +19,6 @@ public class ReserveOrderResponse {
     private OrderStatus orderStatus;
     private ReservationStatus reservationStatus;
     private String expiresAt;
+    private Long totalPayableVnd;
 }
 

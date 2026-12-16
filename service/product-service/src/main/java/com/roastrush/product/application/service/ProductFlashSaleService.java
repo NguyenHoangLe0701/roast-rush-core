@@ -286,4 +286,108 @@ public class ProductFlashSaleService {
                 .description(voucher.getDescription())
                 .build();
     }
+
+    @Transactional(readOnly = true)
+    public PricingQuoteResponse quoteOrderPricing(PricingQuoteRequest request) {
+        java.util.List<PricingQuoteResponse.QuotedLine> quotedLines = new java.util.ArrayList<>();
+        long subtotal = 0L;
+
+        for (PricingQuoteRequest.LineInput line : request.getItems()) {
+            int qty = Math.max(1, line.getQuantity());
+            int weightGrams = line.getWeightGrams() != null && line.getWeightGrams() > 0
+                    ? line.getWeightGrams()
+                    : 250;
+
+            if (StringUtils.hasText(line.getFlashSaleItemId())) {
+                FlashSaleItemEntity fs = flashSaleItemRepository.findById(line.getFlashSaleItemId())
+                        .orElseThrow(() -> new AppException(ProductErrorCode.FLASH_SALE_ITEM_NOT_FOUND));
+                long unitPrice = fs.getSalePriceVnd();
+                long lineTotal = unitPrice * qty;
+                subtotal += lineTotal;
+                quotedLines.add(PricingQuoteResponse.QuotedLine.builder()
+                        .skuId(StringUtils.hasText(line.getSkuId()) ? line.getSkuId() : "sku-" + fs.getProductId())
+                        .productId(fs.getProductId())
+                        .productName(fs.getProductName())
+                        .skuCode(fs.getSkuCode())
+                        .weightGrams(250)
+                        .quantity(qty)
+                        .unitPriceVnd(unitPrice)
+                        .subtotalVnd(lineTotal)
+                        .flashSaleItemId(fs.getId())
+                        .build());
+            } else {
+                ProductEntity product = resolveProductEntity(line.getSkuId(), line.getSkuCode());
+                double weightMultiplier = weightGrams == 500 ? 1.9 : weightGrams == 1000 ? 3.6 : 1.0;
+                long unitPrice = Math.round(product.getBasePriceVnd() * weightMultiplier);
+                long lineTotal = unitPrice * qty;
+                subtotal += lineTotal;
+                quotedLines.add(PricingQuoteResponse.QuotedLine.builder()
+                        .skuId(StringUtils.hasText(line.getSkuId()) ? line.getSkuId() : "sku-" + product.getId())
+                        .productId(product.getId())
+                        .productName(product.getName())
+                        .skuCode(product.getSkuCode())
+                        .weightGrams(weightGrams)
+                        .quantity(qty)
+                        .unitPriceVnd(unitPrice)
+                        .subtotalVnd(lineTotal)
+                        .flashSaleItemId(null)
+                        .build());
+            }
+        }
+
+        long discount = 0L;
+        String appliedVoucher = null;
+        if (StringUtils.hasText(request.getVoucherCode())) {
+            ValidateVoucherResponse vRes = validateVoucher(ValidateVoucherRequest.builder()
+                    .code(request.getVoucherCode())
+                    .orderSubtotalVnd(subtotal)
+                    .build());
+            discount = Math.min(subtotal, vRes.getDiscountAmountVnd());
+            appliedVoucher = vRes.getCode();
+        }
+
+        return PricingQuoteResponse.builder()
+                .items(quotedLines)
+                .subtotalAmountVnd(subtotal)
+                .discountAmountVnd(discount)
+                .appliedVoucherCode(appliedVoucher)
+                .build();
+    }
+
+    @Transactional
+    public ProductDto reserveCatalogStock(CatalogStockRequest request) {
+        ProductEntity product = resolveProductEntity(request.getSkuId(), request.getSkuCode());
+        int updated = productRepository.decrementStockAtomically(product.getId(), request.getQuantity());
+        if (updated == 0) {
+            throw new AppException(
+                    ProductErrorCode.PRODUCT_OUT_OF_STOCK,
+                    "Sản phẩm \"" + product.getName() + "\" không đủ số lượng tồn kho."
+            );
+        }
+        return ProductDto.from(productRepository.findById(product.getId()).orElse(product));
+    }
+
+    @Transactional
+    public ProductDto releaseCatalogStock(CatalogStockRequest request) {
+        ProductEntity product = resolveProductEntity(request.getSkuId(), request.getSkuCode());
+        productRepository.incrementStockAtomically(product.getId(), request.getQuantity());
+        return ProductDto.from(productRepository.findById(product.getId()).orElse(product));
+    }
+
+    private ProductEntity resolveProductEntity(String skuId, String skuCode) {
+        if (StringUtils.hasText(skuId)) {
+            String candidateId = skuId.startsWith("sku-") ? skuId.substring(4) : skuId;
+            var byId = productRepository.findById(candidateId);
+            if (byId.isPresent()) return byId.get();
+            var byRawId = productRepository.findById(skuId);
+            if (byRawId.isPresent()) return byRawId.get();
+            var bySkuFromId = productRepository.findBySkuCode(skuId.toUpperCase(Locale.ROOT));
+            if (bySkuFromId.isPresent()) return bySkuFromId.get();
+        }
+        if (StringUtils.hasText(skuCode)) {
+            var bySku = productRepository.findBySkuCode(skuCode.trim().toUpperCase(Locale.ROOT));
+            if (bySku.isPresent()) return bySku.get();
+        }
+        throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND);
+    }
 }

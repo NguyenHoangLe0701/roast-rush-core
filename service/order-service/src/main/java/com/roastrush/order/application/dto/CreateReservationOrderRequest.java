@@ -51,6 +51,8 @@ public class CreateReservationOrderRequest {
 
     private Integer ttlMinutes;
 
+    private String voucherCode;
+
     private java.util.List<OrderItemInput> items;
 
     @Data

@@ -44,19 +44,51 @@ public class OrderReservationController {
         return ResponseEntity.ok(ApiResponse.ok(orderReservationService.listOrdersByUser(resolvedUserId)));
     }
 
+    @GetMapping("/orders/{orderCode}")
+    public ResponseEntity<ApiResponse<OrderDto>> getOrderByCode(
+            @PathVariable String orderCode,
+            @RequestHeader(value = "X-User-Id", required = false) String actorUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String actorRole
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                orderReservationService.getOrderByCode(orderCode, actorUserId, actorRole)
+        ));
+    }
+
+    @PutMapping("/orders/{orderCode}/checkout-details")
+    public ResponseEntity<ApiResponse<OrderDto>> updateOrderCheckoutDetails(
+            @PathVariable String orderCode,
+            @RequestHeader(value = "X-User-Id", required = false) String actorUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String actorRole,
+            @Valid @RequestBody UpdateOrderCheckoutRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã cập nhật thông tin giao hàng & tổng tiền đơn hàng.",
+                orderReservationService.updateOrderCheckoutDetails(orderCode, actorUserId, actorRole, request)
+        ));
+    }
+
     @PostMapping("/orders/{orderCode}/cancel")
-    public ResponseEntity<ApiResponse<OrderDto>> cancelOrder(@PathVariable String orderCode) {
+    public ResponseEntity<ApiResponse<OrderDto>> cancelOrder(
+            @PathVariable String orderCode,
+            @RequestHeader(value = "X-User-Id", required = false) String actorUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String actorRole
+    ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã hủy đơn hàng.",
-                orderReservationService.cancelOrderByCustomer(orderCode)
+                orderReservationService.cancelOrderByCustomer(orderCode, actorUserId, actorRole)
         ));
     }
 
     @PostMapping("/reservations/{id}/cancel")
-    public ResponseEntity<ApiResponse<StockReservationEntity>> cancelReservation(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<StockReservationEntity>> cancelReservation(
+            @PathVariable String id,
+            @RequestHeader(value = "X-User-Id", required = false) String actorUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String actorRole
+    ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã hủy phiên giữ chỗ.",
-                orderReservationService.forceReleaseReservation(id)
+                orderReservationService.forceReleaseReservation(id, actorUserId, actorRole)
         ));
     }
 
@@ -100,7 +132,7 @@ public class OrderReservationController {
     public ResponseEntity<ApiResponse<StockReservationEntity>> forceReleaseReservation(@PathVariable String id) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Đã thu hồi phiên giữ chỗ.",
-                orderReservationService.forceReleaseReservation(id)
+                orderReservationService.forceReleaseReservation(id, null, "ADMIN")
         ));
     }
 
@@ -111,8 +143,13 @@ public class OrderReservationController {
     }
 
     /**
-     * Internal service-to-service callback invoked by payment-service after HMAC-verified settlement.
+     * Internal service-to-service endpoints invoked by payment-service.
      */
+    @GetMapping("/internal/orders/{orderCode}")
+    public ResponseEntity<ApiResponse<OrderDto>> getOrderInternal(@PathVariable String orderCode) {
+        return ResponseEntity.ok(ApiResponse.ok(orderReservationService.getOrderInternal(orderCode)));
+    }
+
     @PostMapping("/internal/orders/{orderCode}/mark-paid")
     public ResponseEntity<ApiResponse<OrderDto>> markOrderPaid(@PathVariable String orderCode) {
         return ResponseEntity.ok(ApiResponse.ok("Đã xác nhận thanh toán đơn hàng.", orderReservationService.markOrderPaid(orderCode)));

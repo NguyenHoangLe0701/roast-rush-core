@@ -225,11 +225,50 @@ class OrderReservationIntegrationTest {
         String orderCode = data.get("orderCode").asText();
         String reservationId = data.get("reservationId").asText();
 
-        mockMvc.perform(post("/api/v1/orders/{orderCode}/cancel", orderCode))
+        // Wrong user cannot inspect or cancel someone else's order
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/orders/{orderCode}", orderCode)
+                        .header("X-User-Id", "other-user")
+                        .header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/orders/{orderCode}/cancel", orderCode)
+                        .header("X-User-Id", "other-user")
+                        .header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isForbidden());
+
+        // Owner updates checkout details in-place (prevents duplicate Flash Sale orders)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/orders/{orderCode}/checkout-details", orderCode)
+                        .header("X-User-Id", "cus-cancel-test")
+                        .header("X-User-Role", "CUSTOMER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"recipientName\":\"Khách Đã Đổi Tên\",\"recipientPhone\":\"0909111222\",\"streetAddress\":\"456 Nguyễn Trãi\",\"province\":\"TP. Hồ Chí Minh\",\"deliveryNote\":\"Giao buổi sáng\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shippingAddress.recipientName").value("Khách Đã Đổi Tên"))
+                .andExpect(jsonPath("$.data.shippingAddress.streetAddress").value("456 Nguyễn Trãi"));
+
+        // Internal order lookup requires X-Internal-Secret
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/internal/orders/{orderCode}", orderCode))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/internal/orders/{orderCode}", orderCode)
+                        .header("X-Internal-Secret", "roastrush-local-internal-dev"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderCode").value(orderCode));
+
+        // Owner cancels order -> releases reservation & prevents double cancel
+        mockMvc.perform(post("/api/v1/orders/{orderCode}/cancel", orderCode)
+                        .header("X-User-Id", "cus-cancel-test")
+                        .header("X-User-Role", "CUSTOMER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
-                .andExpect(jsonPath("$.data.shippingAddress.province").value("Đà Nẵng"))
+                .andExpect(jsonPath("$.data.shippingAddress.province").value("TP. Hồ Chí Minh"))
                 .andExpect(jsonPath("$.data.shippingAddress.deliveryNote").value("Giao buổi sáng"));
+
+        mockMvc.perform(post("/api/v1/orders/{orderCode}/cancel", orderCode)
+                        .header("X-User-Id", "cus-cancel-test")
+                        .header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("ORDER_CANNOT_CANCEL"));
 
         assertThat(reservationRepository.findById(reservationId).orElseThrow().getStatus())
                 .isEqualTo(ReservationStatus.RELEASED);
