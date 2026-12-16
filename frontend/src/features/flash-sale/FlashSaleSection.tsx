@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Flame, ShoppingBag } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { FlashSaleItem } from '../../types/domain.types';
 
 export const FlashSaleCard: React.FC<{ item: FlashSaleItem }> = ({ item }) => {

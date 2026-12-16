@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { Order, OrderStatus } from '../../types/domain.types';
 import { AdminLayout } from '../../components/layout/admin/AdminLayout';
 import { adminApi, checkBackendHealth } from './api/admin.api';

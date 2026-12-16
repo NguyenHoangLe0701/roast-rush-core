@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckSquare, Download, Eye, Flame, Truck } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 import { Order, OrderStatus } from '../../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../../components/common/CustomDropdown';
 import { PaginationBar } from '../../../components/common/PaginationBar';

@@ -9,7 +9,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 
 export const AdminSettingsTab: React.FC = () => {
   const { systemSettings, updateSystemSettings } = useRoastRush();

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, Clock, Minus, Plus, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { ReservationStatus } from '../../types/domain.types';
 import { formatCountdown } from './ReservationHoldBanner';
 

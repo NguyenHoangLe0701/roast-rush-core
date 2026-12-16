@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Edit3, Plus, Power, Tag, Trash2 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 import { CustomDropdown, DropdownOption } from '../../../components/common/CustomDropdown';
 import { adminApi, AdminVoucherDto } from '../api/admin.api';
 

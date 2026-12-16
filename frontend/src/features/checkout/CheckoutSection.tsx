@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { PaymentProvider, ReservationStatus, UserAddress } from '../../types/domain.types';
 import { formatCountdown } from '../../components/layout/ReservationHoldBanner';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';

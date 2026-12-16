@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { CustomerMember, useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 import { Order } from '../../../types/domain.types';
 import { PaginationBar } from '../../../components/common/PaginationBar';
 import { CustomDropdown } from '../../../components/common/CustomDropdown';

@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 import { PaymentProvider, PaymentStatus, PaymentTransaction } from '../../../types/domain.types';
 import { PaginationBar } from '../../../components/common/PaginationBar';
 import { useDebounce } from '../../../hooks/useDebounce';

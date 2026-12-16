@@ -16,7 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { Order, OrderStatus } from '../../types/domain.types';
 import { storefrontApi, VnPayReturnResultDto } from '../storefront/api/storefront.api';
 

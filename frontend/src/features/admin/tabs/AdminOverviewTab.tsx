@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
-import { formatVnd } from '../../../data/mockData';
+import { formatVnd } from '../../../utils/format';
 import { Order, OrderStatus } from '../../../types/domain.types';
 import { AdminTab } from '../../../components/layout/admin/AdminSidebar';
 import { adminApi, AdminAnalyticsOverview, AnalyticsRange } from '../api/admin.api';

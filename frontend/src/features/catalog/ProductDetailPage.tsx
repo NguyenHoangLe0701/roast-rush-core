@@ -11,7 +11,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { CustomerReview, useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { GrindOption } from '../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
 import { GRIND_DROPDOWN_OPTIONS } from './CatalogSection';

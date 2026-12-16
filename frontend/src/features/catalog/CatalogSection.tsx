@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Coffee, Eye, Filter, Flame, Heart, Mountain, ShoppingBag } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
-import { formatVnd } from '../../data/mockData';
+import { formatVnd } from '../../utils/format';
 import { GrindOption, ProcessMethod, Product, RoastLevel } from '../../types/domain.types';
 import { CustomDropdown, DropdownOption } from '../../components/common/CustomDropdown';
 import { PaginationBar } from '../../components/common/PaginationBar';
