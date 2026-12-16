@@ -350,5 +350,23 @@ class AuthControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessToken", notNullValue()));
     }
+
+    @Test
+    @DisplayName("11. Admin customers server-side pagination, filter & sort return PageResponse")
+    void adminCustomersPaginationAndFilters_returnPageResponse() throws Exception {
+        String adminJwt = loginAndGetJwt("admin@roastrush.vn", "admin123456");
+
+        mockMvc.perform(get("/api/v1/admin/customers")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("tier", "ROASTER_VIP")
+                        .param("sort", "SPENT_DESC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(2))
+                .andExpect(jsonPath("$.data.totalElements", org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.content[0].tier").value("ROASTER_VIP"));
+    }
 }
 

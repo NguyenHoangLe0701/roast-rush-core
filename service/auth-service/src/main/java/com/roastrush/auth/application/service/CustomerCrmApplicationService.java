@@ -9,15 +9,24 @@ import com.roastrush.auth.domain.model.MemberTier;
 import com.roastrush.auth.domain.model.UserRole;
 import com.roastrush.auth.domain.repository.RefreshTokenRepository;
 import com.roastrush.auth.domain.repository.UserRepository;
+import com.roastrush.common.dto.PageResponse;
 import com.roastrush.common.exception.AppException;
 import com.roastrush.common.exception.AuthErrorCode;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -34,6 +43,60 @@ public class CustomerCrmApplicationService {
                 .stream()
                 .map(CustomerMemberDto::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<CustomerMemberDto> listCustomersPage(
+            int page,
+            int size,
+            String keyword,
+            MemberTier tier,
+            AccountStatus status,
+            String sortBy
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Sort sort = switch (sortBy != null ? sortBy.toUpperCase(Locale.ROOT) : "SPENT_DESC") {
+            case "ORDERS_DESC" -> Sort.by(Sort.Direction.DESC, "ordersCount");
+            case "JOINED_DESC" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default -> Sort.by(Sort.Direction.DESC, "totalSpent");
+        };
+        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+
+        Specification<UserEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("role"), UserRole.CUSTOMER));
+            if (tier != null) {
+                predicates.add(cb.equal(root.get("memberTier"), tier));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (StringUtils.hasText(keyword)) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), pattern),
+                        cb.like(cb.lower(root.get("email")), pattern),
+                        cb.like(cb.lower(root.get("phone")), pattern),
+                        cb.like(cb.lower(root.get("defaultAddress")), pattern),
+                        cb.like(cb.lower(root.get("id")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<UserEntity> result = userRepository.findAll(spec, pageable);
+        List<CustomerMemberDto> content = result.getContent().stream()
+                .map(CustomerMemberDto::from)
+                .toList();
+        return PageResponse.of(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isLast()
+        );
     }
 
     @Transactional

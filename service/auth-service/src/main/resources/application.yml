@@ -36,6 +36,10 @@ app:
   admin:
     bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
     bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+  interservice:
+    enabled: ${INTERSERVICE_ENABLED:false}
+  services:
+    order-url: ${ORDER_SERVICE_URL:http://localhost:8083}
 
 ---
 spring:
