@@ -9,6 +9,7 @@ import {
   Flame,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Settings,
   ShoppingBag,
   Store,
@@ -25,6 +26,7 @@ export type AdminTab =
   | 'PAYMENTS'
   | 'VOUCHERS'
   | 'CUSTOMERS'
+  | 'REVIEWS'
   | 'AUDIT_LOGS'
   | 'SETTINGS';
 
@@ -111,6 +113,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           id: 'CUSTOMERS',
           label: 'Khách hàng',
           icon: <Users className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'REVIEWS',
+          label: 'Đánh giá & Bản tin',
+          icon: <MessageSquare className="w-4 h-4 shrink-0" />,
         },
         {
           id: 'AUDIT_LOGS',
