@@ -2,17 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Flame, ShoppingBag } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../utils/format';
-import { FlashSaleItem } from '../../types/domain.types';
+import { FlashSaleItem, FlashSaleStatus } from '../../types/domain.types';
 
 export const FlashSaleCard: React.FC<{ item: FlashSaleItem }> = ({ item }) => {
-  const { rushFlashSaleItem } = useRoastRush();
+  const { rushFlashSaleItem, campaign, userFlashSaleQuota } = useRoastRush();
+  const [isRushing, setIsRushing] = useState(false);
 
   const soldCount = item.totalAllocatedStock - item.remainingStock;
   const soldPercent =
     item.totalAllocatedStock > 0
       ? Math.min(100, Math.round((soldCount / item.totalAllocatedStock) * 100))
       : 0;
-  const isSoldOut = item.remainingStock <= 0;
+  const isCampaignActive = campaign.status === FlashSaleStatus.ACTIVE;
+  const isQuotaFull = (userFlashSaleQuota[item.id] || 0) >= item.maxPerCustomer;
+  const isSoldOut = item.remainingStock <= 0 || !isCampaignActive || isQuotaFull;
   const discountPercent =
     item.originalPriceVnd > 0
       ? Math.round(((item.originalPriceVnd - item.salePriceVnd) / item.originalPriceVnd) * 100)
@@ -71,16 +74,32 @@ export const FlashSaleCard: React.FC<{ item: FlashSaleItem }> = ({ item }) => {
 
       <div className="p-5 pt-0">
         <button
-          onClick={() => rushFlashSaleItem(item)}
-          disabled={isSoldOut}
+          onClick={async () => {
+            if (isSoldOut || isRushing) return;
+            setIsRushing(true);
+            try {
+              await rushFlashSaleItem(item);
+            } finally {
+              setIsRushing(false);
+            }
+          }}
+          disabled={isSoldOut || isRushing}
           className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
-            isSoldOut
+            isSoldOut || isRushing
               ? 'bg-stone-100 text-stone-400 cursor-not-allowed'
               : 'bg-red-600 hover:bg-red-700 text-white shadow-sm'
           }`}
         >
           <ShoppingBag className="w-4 h-4" />
-          {isSoldOut ? 'Tạm hết hàng' : 'Mua ngay giá Flash Sale'}
+          {!isCampaignActive
+            ? 'Ngoài khung giờ Flash Sale'
+            : isQuotaFull
+            ? `Đã đạt giới hạn (${item.maxPerCustomer}/khách)`
+            : item.remainingStock <= 0
+            ? 'Tạm hết hàng'
+            : isRushing
+            ? 'Đang giữ suất...'
+            : 'Mua ngay giá Flash Sale'}
         </button>
       </div>
     </div>
@@ -88,16 +107,23 @@ export const FlashSaleCard: React.FC<{ item: FlashSaleItem }> = ({ item }) => {
 };
 
 export const FlashSaleSection: React.FC = () => {
-  const { campaign } = useRoastRush();
-  const [secondsLeft, setSecondsLeft] = useState<number>(() => {
-    const diff = Math.floor((new Date(campaign.endTime).getTime() - Date.now()) / 1000);
-    return diff > 0 ? diff : 7122;
-  });
+  const { campaign, storefrontLoading } = useRoastRush();
+  const computeSecondsLeft = () => {
+    const endMs = new Date(campaign.endTime).getTime();
+    const nowMs = campaign.serverCurrentTime ? new Date(campaign.serverCurrentTime).getTime() : Date.now();
+    const diff = Math.floor((endMs - nowMs) / 1000);
+    return diff > 0 ? diff : 0;
+  };
+  const [secondsLeft, setSecondsLeft] = useState<number>(computeSecondsLeft);
 
-  // Live ticking countdown (Bug 2 Fixed)
+  useEffect(() => {
+    setSecondsLeft(computeSecondsLeft());
+  }, [campaign.id, campaign.endTime, campaign.serverCurrentTime]);
+
+  // Live ticking countdown
   useEffect(() => {
     const interval = setInterval(() => {
-      setSecondsLeft((prev) => (prev > 1 ? prev - 1 : 7200));
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
   }, []);
@@ -131,11 +157,24 @@ export const FlashSaleSection: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {campaign.items.map((item) => (
-          <FlashSaleCard key={item.id} item={item} />
-        ))}
-      </div>
+      {storefrontLoading && campaign.items.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-80 rounded-2xl bg-stone-100 animate-pulse border border-stone-200" />
+          ))}
+        </div>
+      ) : campaign.items.length === 0 ? (
+        <div className="rounded-2xl bg-stone-50 border border-stone-200 p-10 text-center space-y-2">
+          <p className="text-sm font-bold text-stone-800">Hiện chưa có sản phẩm nào trong khung giờ Flash Sale.</p>
+          <p className="text-xs text-stone-500">Vui lòng quay lại ở khung giờ vàng tiếp theo hoặc khám phá Danh mục Đặc sản.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {campaign.items.map((item) => (
+            <FlashSaleCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
     </section>
   );
 };

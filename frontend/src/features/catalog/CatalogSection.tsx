@@ -219,7 +219,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 };
 
 export const CatalogSection: React.FC = () => {
-  const { products, searchQuery } = useRoastRush();
+  const { products, searchQuery, storefrontLoading, storefrontError, reloadStorefrontData } = useRoastRush();
   const [selectedOrigin, setSelectedOrigin] = useState<string>('ALL');
   const [selectedRoast, setSelectedRoast] = useState<'ALL' | RoastLevel>('ALL');
   const [selectedProcess, setSelectedProcess] = useState<'ALL' | ProcessMethod>('ALL');
@@ -368,7 +368,24 @@ export const CatalogSection: React.FC = () => {
         </span>
       </div>
 
-      {filteredProducts.length === 0 ? (
+      {storefrontLoading && activeProducts.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-80 rounded-2xl bg-stone-100 animate-pulse border border-stone-200" />
+          ))}
+        </div>
+      ) : storefrontError && activeProducts.length === 0 ? (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-10 text-center space-y-3">
+          <div className="text-sm font-bold text-rose-800">{storefrontError}</div>
+          <button
+            type="button"
+            onClick={() => void reloadStorefrontData()}
+            className="px-4 py-2 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold"
+          >
+            Thử tải lại
+          </button>
+        </div>
+      ) : filteredProducts.length === 0 ? (
         <div className="rounded-2xl bg-stone-50 border border-stone-200 p-12 text-center space-y-3">
           <Flame className="w-8 h-8 text-stone-400 mx-auto" />
           <div className="text-sm font-bold text-stone-800">

@@ -16,11 +16,12 @@ export const MiniCartDrawer: React.FC = () => {
     removeCartItem,
     activeReservation,
     setActivePage,
+    systemSettings,
   } = useRoastRush();
 
   if (!isMiniCartOpen) return null;
 
-  const freeshipThreshold = 500000;
+  const freeshipThreshold = systemSettings.freeShippingThresholdVnd ?? 500000;
   const remainingForFreeship = Math.max(0, freeshipThreshold - cartSubtotal);
   const freeshipProgress = Math.min(100, Math.round((cartSubtotal / freeshipThreshold) * 100));
 

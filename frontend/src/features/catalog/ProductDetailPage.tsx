@@ -21,12 +21,15 @@ const RATING_DROPDOWN_OPTIONS: DropdownOption<number>[] = [
   { value: 5, label: '★★★★★ (5/5 - Xuất sắc)' },
   { value: 4, label: '★★★★☆ (4/5 - Rất ngon)' },
   { value: 3, label: '★★★☆☆ (3/5 - Khá)' },
+  { value: 2, label: '★★☆☆☆ (2/5 - Trung bình)' },
+  { value: 1, label: '★☆☆☆☆ (1/5 - Chưa hài lòng)' },
 ];
 
 export const ProductDetailPage: React.FC = () => {
   const {
     currentUser,
     selectedProduct,
+    storefrontLoading,
     setActivePage,
     selectedGrind,
     setGrindForProduct,
@@ -81,6 +84,14 @@ export const ProductDetailPage: React.FC = () => {
   }, [selectedProduct?.id]);
 
   if (!selectedProduct) {
+    if (storefrontLoading) {
+      return (
+        <div className="max-w-4xl mx-auto py-16 text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-amber-800 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-semibold text-stone-500">Đang tải thông tin sản phẩm...</p>
+        </div>
+      );
+    }
     return (
       <div className="text-center py-16 space-y-4">
         <p className="text-stone-500">Không tìm thấy thông tin sản phẩm.</p>
@@ -99,13 +110,15 @@ export const ProductDetailPage: React.FC = () => {
   const meta = selectedProduct.coffeeMetadata;
   const currentGrind = selectedGrind[selectedProduct.id] || GrindOption.WHOLE_BEAN;
   const isOutOfStock = !sku || sku.availableStock <= 0 || selectedProduct.active === false;
-  const calculatedUnitPrice = sku.basePriceVnd;
+  const calculatedUnitPrice = sku?.basePriceVnd ?? 0;
 
-  const relatedProducts = products.filter((p) => p.id !== selectedProduct.id).slice(0, 3);
+  const relatedProducts = products
+    .filter((p) => p.id !== selectedProduct.id && p.active !== false)
+    .slice(0, 3);
   const averageRating =
     productReviews.length > 0
       ? (productReviews.reduce((s, r) => s + r.rating, 0) / productReviews.length).toFixed(1)
-      : '5.0';
+      : null;
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
@@ -485,7 +498,7 @@ export const ProductDetailPage: React.FC = () => {
             </p>
           </div>
           <div className="px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold">
-            ★ {averageRating} / 5.0 {productReviews.length > 0 ? `(${productReviews.length} đánh giá)` : 'Chưa có đánh giá'}
+            {averageRating ? `★ ${averageRating} / 5.0 (${productReviews.length} đánh giá)` : 'Chưa có đánh giá'}
           </div>
         </div>
 

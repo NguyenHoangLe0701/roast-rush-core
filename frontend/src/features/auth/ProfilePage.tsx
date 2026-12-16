@@ -40,6 +40,16 @@ export const ProfilePage: React.FC = () => {
   const [defaultAddress, setDefaultAddress] = useState(currentUser?.defaultAddress || '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
+  useEffect(() => {
+    if (currentUser) {
+      setFullName(currentUser.fullName || '');
+      setPhone(currentUser.phone || '');
+      setDefaultAddress(currentUser.defaultAddress || '');
+      setAddrRecipientName((prev) => prev || currentUser.fullName || '');
+      setAddrRecipientPhone((prev) => prev || currentUser.phone || '');
+    }
+  }, [currentUser?.id, currentUser?.fullName, currentUser?.phone, currentUser?.defaultAddress]);
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -240,8 +250,7 @@ export const ProfilePage: React.FC = () => {
           text: 'Đổi mật khẩu thành công! Phiên cũ đã được thu hồi để bảo mật — đang chuyển sang trang đăng nhập...',
         });
         setTimeout(() => {
-          void logoutUser();
-          setActivePage('LOGIN');
+          logoutUser({ skipRemote: true, targetPage: 'LOGIN', silent: true });
         }, 1600);
       }
     } catch (err) {
@@ -367,6 +376,7 @@ export const ProfilePage: React.FC = () => {
                   <MapPin className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    required
                     value={defaultAddress}
                     onChange={(e) => setDefaultAddress(e.target.value)}
                     placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."

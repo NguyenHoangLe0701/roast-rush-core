@@ -102,6 +102,7 @@ const SKIP_REFRESH_PATHS = [
   '/auth/login',
   '/auth/register',
   '/auth/refresh',
+  '/auth/logout',
   '/auth/forgot-password',
   '/auth/reset-password',
 ];

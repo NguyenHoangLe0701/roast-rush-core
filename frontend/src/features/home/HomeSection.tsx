@@ -17,7 +17,7 @@ import { ProductCard } from '../catalog/CatalogSection';
 import { storefrontApi } from '../storefront/api/storefront.api';
 
 export const HomeSection: React.FC = () => {
-  const { setActivePage, products, showToast } = useRoastRush();
+  const { setActivePage, products, storefrontLoading, storefrontError, reloadStorefrontData, showToast } = useRoastRush();
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [isSubscribing, setIsSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -141,11 +141,30 @@ export const HomeSection: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {featuredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {storefrontLoading && featuredProducts.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-80 rounded-2xl bg-stone-100 animate-pulse border border-stone-200" />
+            ))}
+          </div>
+        ) : storefrontError && featuredProducts.length === 0 ? (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 p-8 text-center space-y-3">
+            <p className="text-sm font-bold text-rose-800">{storefrontError}</p>
+            <button
+              type="button"
+              onClick={() => void reloadStorefrontData()}
+              className="px-4 py-2 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold"
+            >
+              Thử tải lại
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {featuredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 4-Step Roastery Craftsmanship Process (Task 2.2) */}

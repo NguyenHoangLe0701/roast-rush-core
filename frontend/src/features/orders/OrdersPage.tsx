@@ -4,6 +4,7 @@ import {
   Award,
   CheckCircle2,
   Coffee,
+  CreditCard,
   FileText,
   Flame,
   Package,
@@ -11,6 +12,7 @@ import {
   QrCode,
   RotateCcw,
   Search,
+  Star,
   Truck,
   X,
   XCircle,
@@ -39,13 +41,18 @@ export const OrdersPage: React.FC = () => {
   const {
     currentUser,
     orderHistory,
+    products,
+    openProductDetail,
     setActivePage,
     cancelOrderByCustomer,
     reorderFromOrder,
     refreshCustomersFromBackend,
+    completePaidCheckout,
+    resumeOrderPayment,
     showToast,
   } = useRoastRush();
   const [orderSearch, setOrderSearch] = useState('');
+  const [resumingOrderCode, setResumingOrderCode] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
   // Public Order Lookup by orderCode + phone
@@ -70,8 +77,12 @@ export const OrdersPage: React.FC = () => {
         const res = await storefrontApi.verifyVnPayReturnApi(window.location.search);
         if (res.success && res.data) {
           setVnpayReturnResult(res.data);
-          await refreshCustomersFromBackend();
-          showToast(res.data.success ? 'success' : 'error', res.data.message);
+          if (res.data.success) {
+            await completePaidCheckout(res.data.orderCode || params.get('vnp_TxnRef') || '', 'PAID');
+          } else {
+            await refreshCustomersFromBackend();
+            showToast('error', res.data.message);
+          }
         }
       } catch {
         showToast('error', 'Không thể xác thực kết quả trả về từ cổng VNPay.');
@@ -115,7 +126,44 @@ export const OrdersPage: React.FC = () => {
     const canCancel =
       !isPublicView &&
       (order.status === OrderStatus.PAID || order.status === OrderStatus.PENDING_PAYMENT);
+    const canResumePay = !isPublicView && order.status === OrderStatus.PENDING_PAYMENT;
+    const canReview = !isPublicView && order.status === OrderStatus.DELIVERED;
     const currentStepIdx = getStepIndex(order.status);
+
+    const handleResumePay = async () => {
+      if (resumingOrderCode) return;
+      setResumingOrderCode(order.orderCode);
+      try {
+        const session = await resumeOrderPayment(order);
+        if (session && !session.payment.codConfirmed) {
+          if (session.payment.paymentUrl) {
+            window.open(session.payment.paymentUrl, '_blank', 'noopener,noreferrer');
+            showToast('success', `Đã mở cổng thanh toán cho đơn #${order.orderCode}.`);
+          } else if (session.payment.transferContent) {
+            showToast(
+              'success',
+              `Chuyển khoản ${formatVnd(session.payment.amountVnd)} tới ${session.payment.bankName} ${session.payment.accountNo} (Nội dung: ${session.payment.transferContent}).`
+            );
+          }
+        }
+      } finally {
+        setResumingOrderCode(null);
+      }
+    };
+
+    const handleJumpToReview = () => {
+      const firstItem = order.items[0];
+      const matched = products.find(
+        (p) =>
+          p.name === firstItem?.productName ||
+          p.skus.some((s) => s.skuCode === firstItem?.skuCode || s.id === firstItem?.skuId)
+      );
+      if (matched) {
+        openProductDetail(matched);
+      } else {
+        setActivePage('CATALOG');
+      }
+    };
 
     return (
       <div
@@ -170,6 +218,29 @@ export const OrdersPage: React.FC = () => {
               )}
               <span>{order.status}</span>
             </span>
+
+            {canResumePay && (
+              <button
+                type="button"
+                disabled={resumingOrderCode === order.orderCode}
+                onClick={() => void handleResumePay()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white text-xs font-bold transition"
+              >
+                <CreditCard className="w-3 h-3" />
+                <span>{resumingOrderCode === order.orderCode ? 'Đang mở...' : 'Thanh toán ngay'}</span>
+              </button>
+            )}
+
+            {canReview && (
+              <button
+                type="button"
+                onClick={handleJumpToReview}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition"
+              >
+                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                <span>Đánh giá</span>
+              </button>
+            )}
 
             {canCancel && (
               <button
@@ -448,7 +519,14 @@ export const OrdersPage: React.FC = () => {
 
         {showPublicTracker && publicLookupPanel}
 
-        <div className="space-y-5">{filtered.map((order) => renderOrderCard(order, false))}</div>
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center space-y-2">
+            <p className="text-sm font-bold text-stone-800">Không tìm thấy đơn hàng khớp với "{orderSearch}"</p>
+            <p className="text-xs text-stone-500">Thử kiểm tra lại mã đơn hàng hoặc số điện thoại nhận hàng.</p>
+          </div>
+        ) : (
+          <div className="space-y-5">{filtered.map((order) => renderOrderCard(order, false))}</div>
+        )}
       </section>
 
       {/* =====================================================================

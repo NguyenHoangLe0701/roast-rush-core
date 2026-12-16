@@ -36,6 +36,7 @@ export const Header: React.FC = () => {
     setIsMiniCartOpen,
     currentUser,
     logoutUser,
+    systemSettings,
   } = useRoastRush();
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -104,7 +105,7 @@ export const Header: React.FC = () => {
             <span className="hidden md:inline-flex items-center gap-1.5 text-stone-600 truncate">
               <Truck className="w-3.5 h-3.5 text-amber-800 shrink-0" />
               <span>
-                Miễn phí vận chuyển toàn quốc cho đơn từ <strong className="text-stone-900">500.000₫</strong>
+                Miễn phí vận chuyển toàn quốc cho đơn từ <strong className="text-stone-900">{formatVnd(systemSettings.freeShippingThresholdVnd ?? 500000)}</strong>
               </span>
             </span>
           </div>

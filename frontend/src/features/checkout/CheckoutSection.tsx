@@ -111,6 +111,16 @@ export const CheckoutSection: React.FC = () => {
     }
   }, [vnpayEnabled, momoEnabled, codEnabled, selectedProvider, setSelectedProvider]);
 
+  useEffect(() => {
+    if (currentUser) {
+      setRecipientName((prev) => prev || currentUser.fullName || '');
+      setRecipientPhone((prev) => prev || currentUser.phone || '');
+      setAddress((prev) => prev || currentUser.defaultAddress || '');
+    }
+  }, [currentUser?.id, currentUser?.fullName, currentUser?.phone, currentUser?.defaultAddress]);
+
+  const [pollStopped, setPollStopped] = useState(false);
+
   const checkPaymentSettlement = async (orderCode: string) => {
     setIsCheckingStatus(true);
     try {
@@ -121,8 +131,10 @@ export const CheckoutSection: React.FC = () => {
           await completePaidCheckout(orderCode);
           return true;
         }
-        if (res.data.status === 'FAILED') {
-          setStatusNote('Giao dịch thanh toán không thành công. Vui lòng thử lại.');
+        if (res.data.status === 'FAILED' || res.data.status === 'REFUNDED') {
+          setPollStopped(true);
+          setStatusNote('Giao dịch thanh toán không thành công hoặc đã hoàn tiền. Vui lòng thử lại.');
+          return true;
         }
       }
     } catch {
@@ -134,21 +146,34 @@ export const CheckoutSection: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!paymentSession) return;
+    if (!paymentSession) {
+      setPollStopped(false);
+      return;
+    }
+    let attempts = 0;
     const timer = setInterval(() => {
-      void checkPaymentSettlement(paymentSession.orderCode);
+      attempts += 1;
+      if (attempts > 60 || activeReservation?.status === ReservationStatus.EXPIRED) {
+        setPollStopped(true);
+        setStatusNote('Hết thời gian chờ đối soát tự động. Bạn có thể bấm Kiểm tra trạng thái hoặc thử lại.');
+        clearInterval(timer);
+        return;
+      }
+      void checkPaymentSettlement(paymentSession.orderCode).then((done) => {
+        if (done) clearInterval(timer);
+      });
     }, 3000);
     return () => clearInterval(timer);
-  }, [paymentSession?.orderCode]);
+  }, [paymentSession?.orderCode, activeReservation?.status]);
 
   const freeShippingThreshold = systemSettings.freeShippingThresholdVnd ?? 500000;
   const shippingFee = cartItems.length > 0 ? (cartSubtotal >= freeShippingThreshold ? 0 : 30000) : 0;
   const finalTotal = Math.max(0, cartSubtotal + shippingFee - voucherDiscountAmount);
 
-  const handleApplyVoucher = (e: React.FormEvent) => {
+  const handleApplyVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!voucherInput.trim()) return;
-    if (applyVoucherCode(voucherInput)) {
+    if (await applyVoucherCode(voucherInput)) {
       setVoucherInput('');
     }
   };
@@ -160,10 +185,16 @@ export const CheckoutSection: React.FC = () => {
       const fullNote = [giftWrap ? '[Đóng hộp quà tặng Specialty]' : '', note.trim()]
         .filter(Boolean)
         .join(' - ');
+      const trimmedAddress = address.trim();
+      const formattedStreet = !trimmedAddress
+        ? ''
+        : province === 'Tỉnh / Thành khác' || trimmedAddress.toLowerCase().includes(province.toLowerCase())
+        ? trimmedAddress
+        : `${trimmedAddress}, ${province}`;
       const session = await initiateCheckoutPayment({
         recipientName,
         recipientPhone,
-        streetAddress: `${address}, ${province}`,
+        streetAddress: formattedStreet,
         province,
         deliveryNote: fullNote || undefined,
       });
@@ -715,51 +746,73 @@ export const CheckoutSection: React.FC = () => {
               </div>
             </div>
 
-            {/* Dynamic VietQR Visual */}
-            <div className="w-56 h-56 mx-auto rounded-2xl bg-stone-50 border border-stone-200 overflow-hidden flex items-center justify-center p-2">
-              <img
-                src={paymentSession.payment.qrImageUrl}
-                alt={`VietQR thanh toán đơn ${paymentSession.orderCode}`}
-                className="w-full h-full object-contain rounded-xl"
-              />
-            </div>
+            {/* Dynamic VietQR Visual (only for VIETQR) */}
+            {paymentSession.payment.provider === PaymentProvider.VIETQR ? (
+              <>
+                <div className="w-56 h-56 mx-auto rounded-2xl bg-stone-50 border border-stone-200 overflow-hidden flex items-center justify-center p-2">
+                  <img
+                    src={paymentSession.payment.qrImageUrl}
+                    alt={`VietQR thanh toán đơn ${paymentSession.orderCode}`}
+                    className="w-full h-full object-contain rounded-xl"
+                  />
+                </div>
 
-            <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-1.5 text-left">
-              <div className="flex justify-between">
-                <span className="text-stone-500">Ngân hàng / STK:</span>
-                <span className="font-mono font-bold text-stone-900">
-                  {paymentSession.payment.bankName} • {paymentSession.payment.accountNo}
-                </span>
+                <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-1.5 text-left">
+                  <div className="flex justify-between">
+                    <span className="text-stone-500">Ngân hàng / STK:</span>
+                    <span className="font-mono font-bold text-stone-900">
+                      {paymentSession.payment.bankName} • {paymentSession.payment.accountNo}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-stone-500">Nội dung chuyển khoản:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(paymentSession.payment.transferContent);
+                        setCopiedTransferContent(true);
+                        showToast('success', `Đã sao chép mã ${paymentSession.payment.transferContent}`);
+                        setTimeout(() => setCopiedTransferContent(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1.5 font-mono font-bold text-amber-800 hover:text-amber-950"
+                    >
+                      <span>{paymentSession.payment.transferContent}</span>
+                      {copiedTransferContent ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-stone-500">Đơn vị thụ hưởng:</span>
+                    <span className="font-bold text-stone-900">
+                      {paymentSession.payment.accountName}
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-600 space-y-2 text-left">
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Cổng thanh toán:</span>
+                  <span className="font-bold text-stone-900">{paymentSession.payment.provider}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Mã giao dịch:</span>
+                  <span className="font-mono font-bold text-stone-900">{paymentSession.payment.transactionRef}</span>
+                </div>
+                <p className="text-[11px] text-stone-500 pt-1">
+                  Nhấn nút bên dưới để mở cổng {paymentSession.payment.provider} và hoàn tất thanh toán.
+                </p>
               </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-stone-500">Nội dung chuyển khoản:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(paymentSession.payment.transferContent);
-                    setCopiedTransferContent(true);
-                    showToast('success', `Đã sao chép mã ${paymentSession.payment.transferContent}`);
-                    setTimeout(() => setCopiedTransferContent(false), 2000);
-                  }}
-                  className="inline-flex items-center gap-1.5 font-mono font-bold text-amber-800 hover:text-amber-950"
-                >
-                  <span>{paymentSession.payment.transferContent}</span>
-                  {copiedTransferContent ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Đơn vị thụ hưởng:</span>
-                <span className="font-bold text-stone-900">
-                  {paymentSession.payment.accountName}
-                </span>
-              </div>
-            </div>
+            )}
 
-            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex items-center justify-center gap-2">
+            <div className={`p-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-2 ${
+              pollStopped
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}>
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isCheckingStatus ? 'animate-spin' : ''}`} />
               <span>{statusNote}</span>
             </div>
