@@ -1,15 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Award,
-  BarChart3,
-  Clock,
-  DollarSign,
-  Flame,
-  Package,
-  ShieldCheck,
-  TrendingUp,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
 import { Order, OrderStatus } from '../../types/domain.types';
@@ -21,36 +11,8 @@ import { AdminProductsTab } from './tabs/AdminProductsTab';
 import { AdminFlashSaleTab } from './tabs/AdminFlashSaleTab';
 import { AdminPaymentsTab } from './tabs/AdminPaymentsTab';
 import { AdminVouchersTab } from './tabs/AdminVouchersTab';
-
-const DEMO_MEMBERS = [
-  {
-    id: 'mem-01',
-    name: 'Nguyễn Minh Quân',
-    email: 'minhquan@roastrush.vn',
-    phone: '0908123456',
-    tier: 'ROASTER_VIP',
-    totalSpent: 4850000,
-    ordersCount: 6,
-  },
-  {
-    id: 'mem-02',
-    name: 'Trần Hoàng Nam',
-    email: 'hoangnam@gmail.com',
-    phone: '0912345678',
-    tier: 'GOLD',
-    totalSpent: 2450000,
-    ordersCount: 3,
-  },
-  {
-    id: 'mem-03',
-    name: 'Lê Thu Hà',
-    email: 'thuha.le@company.vn',
-    phone: '0987654321',
-    tier: 'GOLD',
-    totalSpent: 1980000,
-    ordersCount: 2,
-  },
-];
+import { AdminCustomersTab } from './tabs/AdminCustomersTab';
+import { AdminSettingsTab } from './tabs/AdminSettingsTab';
 
 export const AdminDashboardPage: React.FC = () => {
   const {
@@ -59,6 +21,7 @@ export const AdminDashboardPage: React.FC = () => {
     products,
     campaign,
     orderHistory,
+    refreshCustomersFromBackend,
   } = useRoastRush();
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -73,6 +36,9 @@ export const AdminDashboardPage: React.FC = () => {
     setIsSyncing(true);
     const healthy = await checkBackendHealth();
     setIsBackendConnected(healthy);
+    if (healthy) {
+      await refreshCustomersFromBackend();
+    }
     setTimeout(() => {
       setIsSyncing(false);
     }, 450);
@@ -112,24 +78,6 @@ export const AdminDashboardPage: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  const totalRevenue = useMemo(
-    () =>
-      orderHistory
-        .filter((o) => o.status !== OrderStatus.CANCELLED && o.status !== OrderStatus.EXPIRED)
-        .reduce((sum, ord) => sum + ord.totalPayableVnd, 0),
-    [orderHistory]
-  );
-
-  const totalFlashSaleRemaining = useMemo(
-    () => campaign.items.reduce((sum, item) => sum + item.remainingStock, 0),
-    [campaign]
-  );
-
-  const totalCatalogStock = useMemo(
-    () => products.reduce((sum, p) => sum + (p.skus[0]?.availableStock || 0), 0),
-    [products]
-  );
-
   const filteredOrders = useMemo(
     () =>
       orderHistory.filter((o) => {
@@ -165,17 +113,6 @@ export const AdminDashboardPage: React.FC = () => {
     [campaign.items, searchKeyword]
   );
 
-  const filteredMembers = useMemo(
-    () =>
-      DEMO_MEMBERS.filter(
-        (m) =>
-          m.name.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-          m.email.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-          m.phone.includes(searchKeyword)
-      ),
-    [searchKeyword]
-  );
-
   return (
     <AdminLayout
       activeTab={adminActiveTab}
@@ -186,58 +123,6 @@ export const AdminDashboardPage: React.FC = () => {
       isSyncing={isSyncing}
       onSyncData={handleSyncData}
     >
-      {/* =====================================================================
-          KPI SUMMARY CARDS
-      ===================================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-stone-500">
-            <span>TỔNG DOANH THU</span>
-            <span className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
-              <DollarSign className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl font-black text-stone-900">{formatVnd(totalRevenue)}</div>
-          <div className="flex items-center gap-1 text-xs text-emerald-600 font-semibold">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>+18.4% so với tuần trước</span>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-stone-500">
-            <span>ĐƠN HÀNG ĐÃ NHẬN</span>
-            <span className="p-2 rounded-xl bg-amber-50 text-amber-800">
-              <Package className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl font-black text-stone-900">{orderHistory.length} đơn</div>
-          <div className="text-xs text-stone-500">100% đã xác thực thanh toán</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-stone-500">
-            <span>SUẤT FLASH SALE CÒN LẠI</span>
-            <span className="p-2 rounded-xl bg-red-50 text-red-600">
-              <Flame className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl font-black text-red-600">{totalFlashSaleRemaining} túi</div>
-          <div className="text-xs text-stone-500">Đang mở bán trên Redis Cluster</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-stone-500">
-            <span>TỒN KHO HẠT ĐẶC SẢN</span>
-            <span className="p-2 rounded-xl bg-blue-50 text-blue-700">
-              <BarChart3 className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl font-black text-stone-900">{totalCatalogStock} túi</div>
-          <div className="text-xs text-stone-500">{products.length} dòng Micro-lot SCA 85+</div>
-        </div>
-      </div>
-
       {/* =====================================================================
           DYNAMIC MODULAR TABS
       ===================================================================== */}
@@ -274,96 +159,13 @@ export const AdminDashboardPage: React.FC = () => {
       {adminActiveTab === 'VOUCHERS' && <AdminVouchersTab />}
 
       {adminActiveTab === 'CUSTOMERS' && (
-        <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-stone-900">Hội viên RoastRush Specialty Club</h2>
-            <p className="text-xs text-stone-500">
-              Danh sách khách hàng thân thiết và lịch sử tích lũy chi tiêu
-            </p>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-stone-200 text-stone-500 uppercase">
-                  <th className="py-3 font-semibold">Họ và tên</th>
-                  <th className="py-3 font-semibold">Email & Điện thoại</th>
-                  <th className="py-3 font-semibold">Hạng thẻ</th>
-                  <th className="py-3 font-semibold">Số đơn đã mua</th>
-                  <th className="py-3 font-semibold">Tổng chi tiêu</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {filteredMembers.map((mem) => (
-                  <tr key={mem.id} className="hover:bg-stone-50">
-                    <td className="py-4 font-bold text-stone-900">{mem.name}</td>
-                    <td className="py-4 text-stone-600">
-                      <div>{mem.email}</div>
-                      <div className="text-stone-400">{mem.phone}</div>
-                    </td>
-                    <td className="py-4">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-bold">
-                        <Award className="w-3.5 h-3.5 text-amber-700" />
-                        {mem.tier}
-                      </span>
-                    </td>
-                    <td className="py-4 font-semibold text-stone-800">{mem.ordersCount} đơn</td>
-                    <td className="py-4 font-bold text-amber-800">{formatVnd(mem.totalSpent)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AdminCustomersTab
+          searchKeyword={searchKeyword}
+          onInspectOrder={setSelectedOrderModal}
+        />
       )}
 
-      {adminActiveTab === 'SETTINGS' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-5 h-5 text-amber-800" />
-              <h3 className="text-base font-bold text-stone-900">
-                Cấu hình Giữ chỗ Flash Sale (Reservation)
-              </h3>
-            </div>
-            <p className="text-xs text-stone-500 leading-relaxed">
-              Thiết lập thời gian giữ suất ưu đãi trên Redis TTL & Kafka Delay Queue trước khi tự động thu hồi kho.
-            </p>
-            <div className="space-y-3 pt-2 text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200">
-                <span className="font-semibold text-stone-700">Thời gian giữ chỗ mặc định (TTL):</span>
-                <span className="font-mono font-bold text-amber-800">15 phút (900 giây)</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200">
-                <span className="font-semibold text-stone-700">Kafka Delay Topic:</span>
-                <span className="font-mono text-stone-800">roastrush.reservation.delay.15m</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              <h3 className="text-base font-bold text-stone-900">
-                Cổng Thanh Toán & Bảo Mật Webhook
-              </h3>
-            </div>
-            <p className="text-xs text-stone-500 leading-relaxed">
-              Trạng thái kết nối chữ ký số HMAC và kiểm soát chống trùng lặp giao dịch (Idempotency).
-            </p>
-            <div className="space-y-3 pt-2 text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200">
-                <span className="font-semibold text-stone-700">VNPay QR Gateway (HMAC-SHA512):</span>
-                <span className="text-emerald-600 font-bold">Đã kích hoạt</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200">
-                <span className="font-semibold text-stone-700">MoMo E-Wallet (HMAC-SHA256):</span>
-                <span className="text-emerald-600 font-bold">Đã kích hoạt</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {adminActiveTab === 'SETTINGS' && <AdminSettingsTab />}
 
       {/* =====================================================================
           ORDER DETAIL MODAL FOR ADMIN

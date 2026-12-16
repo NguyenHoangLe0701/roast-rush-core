@@ -26,15 +26,47 @@ interface AdminHeaderProps {
   onSyncData?: () => void;
 }
 
-const TAB_LABELS: Record<AdminTab, { group: string; title: string }> = {
-  OVERVIEW: { group: 'Tổng quan', title: 'Bảng điều khiển' },
-  ORDERS: { group: 'Tổng quan', title: 'Quản lý đơn hàng' },
-  PRODUCTS: { group: 'Kinh doanh', title: 'Sản phẩm & Kho hạt' },
-  FLASH_SALE: { group: 'Kinh doanh', title: 'Flash Sale & Redis Hold' },
-  VOUCHERS: { group: 'Kinh doanh', title: 'Mã giảm giá (Vouchers)' },
-  PAYMENTS: { group: 'Tài chính', title: 'Đối soát Thanh toán & Webhook' },
-  CUSTOMERS: { group: 'Tài chính', title: 'Khách hàng thành viên' },
-  SETTINGS: { group: 'Hệ thống', title: 'Cài đặt hệ thống' },
+const TAB_LABELS: Record<AdminTab, { group: string; title: string; searchPlaceholder: string }> = {
+  OVERVIEW: {
+    group: 'Tổng quan',
+    title: 'Bảng điều khiển',
+    searchPlaceholder: 'Tìm nhanh mã đơn, tên khách hàng...',
+  },
+  ORDERS: {
+    group: 'Tổng quan',
+    title: 'Quản lý đơn hàng',
+    searchPlaceholder: 'Tìm mã đơn hàng, tên hoặc SĐT khách...',
+  },
+  PRODUCTS: {
+    group: 'Kinh doanh',
+    title: 'Sản phẩm & Kho hạt',
+    searchPlaceholder: 'Tìm tên hạt đặc sản hoặc mã SKU...',
+  },
+  FLASH_SALE: {
+    group: 'Kinh doanh',
+    title: 'Flash Sale & Redis Hold',
+    searchPlaceholder: 'Tìm sản phẩm Flash Sale hoặc mã SKU...',
+  },
+  VOUCHERS: {
+    group: 'Kinh doanh',
+    title: 'Mã giảm giá (Vouchers)',
+    searchPlaceholder: 'Tìm mã giảm giá (VD: ROAST50K)...',
+  },
+  PAYMENTS: {
+    group: 'Tài chính',
+    title: 'Đối soát Thanh toán & Webhook',
+    searchPlaceholder: 'Tìm mã đơn, TxnRef hoặc Idempotency-Key...',
+  },
+  CUSTOMERS: {
+    group: 'Tài chính',
+    title: 'Khách hàng thành viên',
+    searchPlaceholder: 'Tìm tên hội viên, email, số điện thoại...',
+  },
+  SETTINGS: {
+    group: 'Hệ thống',
+    title: 'Cài đặt hệ thống',
+    searchPlaceholder: 'Tìm cấu hình hệ thống...',
+  },
 };
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({
@@ -81,17 +113,16 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         </span>
       </div>
 
-      {/* 2. RIGHT: Search Box + API Status + Sync Button + Storefront + Profile */}
-      <div className="flex items-center gap-2.5 ml-auto">
-        {/* Search Input */}
-        <div className="relative w-48 lg:w-64 hidden md:block">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* 2. CENTER: Generous Tab-Aware Search Box */}
+      <div className="flex-1 max-w-md mx-2 hidden md:block">
+        <div className="relative">
+          <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
-            placeholder="Tìm mã đơn, tên hạt, TxnRef..."
-            className="w-full h-9 pl-9 pr-8 rounded-lg bg-stone-100/80 border border-stone-200 hover:border-stone-300 focus:bg-white focus:border-amber-800 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none transition"
+            placeholder={currentMeta.searchPlaceholder}
+            className="w-full h-9 pl-10 pr-8 rounded-xl bg-stone-100/80 border border-stone-200 hover:border-stone-300 focus:bg-white focus:border-amber-800 focus:ring-2 focus:ring-amber-800/10 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none transition"
           />
           {searchKeyword && (
             <button
@@ -104,54 +135,49 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             </button>
           )}
         </div>
+      </div>
 
-        {/* Backend API Connection Badge */}
-        <div
-          className={`hidden xl:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[11px] font-bold shrink-0 ${
+      {/* 3. RIGHT: Unified API Sync Pill + Storefront + Notifications + Profile */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        {/* Combined Interactive API Status & Sync Pill */}
+        <button
+          type="button"
+          onClick={onSyncData}
+          disabled={isSyncing}
+          className={`hidden xl:inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-bold transition shadow-sm shrink-0 ${
             isBackendConnected
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              : 'bg-amber-50/70 border-amber-200 text-amber-900'
+              ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+              : 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200 text-amber-900'
           }`}
-          title="Trạng thái kết nối Spring Boot REST API"
+          title="Nhấn để kiểm tra & đồng bộ dữ liệu từ Spring Boot Backend API"
         >
           <span
             className={`w-2 h-2 rounded-full ${
               isBackendConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
             }`}
           />
-          <span>{isBackendConnected ? 'API Connected' : 'API Ready (Simulation)'}</span>
-        </div>
-
-        {/* Sync API Button */}
-        {onSyncData && (
-          <button
-            type="button"
-            onClick={onSyncData}
-            disabled={isSyncing}
-            className="h-9 px-3 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 hover:border-stone-300 text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-sm shrink-0 disabled:opacity-60"
-            title="Đồng bộ lại dữ liệu từ Backend API"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-amber-800 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span className="hidden lg:inline">{isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ'}</span>
-          </button>
-        )}
+          <span>{isBackendConnected ? 'API Live' : 'Simulation'}</span>
+          <span className="h-3 w-px bg-current opacity-20" />
+          <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+          <span>{isSyncing ? 'Đang đồng bộ' : 'Đồng bộ'}</span>
+        </button>
 
         {/* View Live Storefront Button */}
         <button
           type="button"
           onClick={() => setActivePage('HOME')}
-          className="h-9 px-3 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 hover:border-stone-300 text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-sm shrink-0"
+          className="h-9 px-3 rounded-xl bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 hover:border-stone-300 text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-sm shrink-0"
           title="Mở trang cửa hàng bán lẻ"
         >
           <Store className="w-3.5 h-3.5 text-amber-800 shrink-0" />
           <span className="hidden sm:inline">Cửa hàng</span>
-          <ExternalLink className="w-3 h-3 text-stone-400 hidden xl:inline shrink-0" />
+          <ExternalLink className="w-3 h-3 text-stone-400 hidden lg:inline shrink-0" />
         </button>
 
         {/* Notification Bell */}
         <button
           type="button"
-          className="relative w-9 h-9 rounded-lg bg-white hover:bg-stone-50 text-stone-600 border border-stone-200 inline-flex items-center justify-center transition shadow-sm shrink-0"
+          className="relative w-9 h-9 rounded-xl bg-white hover:bg-stone-50 text-stone-600 border border-stone-200 inline-flex items-center justify-center transition shadow-sm shrink-0"
           title="Thông báo hệ thống"
         >
           <Bell className="w-4 h-4" />

@@ -1,15 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  BarChart3,
+  DollarSign,
   Eye,
+  Flame,
   Globe2,
+  Package,
+  TrendingUp,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../data/mockData';
-import { Order } from '../../../types/domain.types';
+import { Order, OrderStatus } from '../../../types/domain.types';
 import { AdminTab } from '../../../components/layout/admin/AdminSidebar';
-import { AnalyticsRange } from '../api/admin.api';
+import { adminApi, AdminAnalyticsOverview, AnalyticsRange } from '../api/admin.api';
 
 interface AdminOverviewTabProps {
   setActiveTab: (tab: AdminTab) => void;
@@ -68,10 +73,76 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   filteredOrders,
   onInspectOrder,
 }) => {
-  const { campaign, products } = useRoastRush();
+  const { campaign, products, orderHistory } = useRoastRush();
   const [range, setRange] = useState<AnalyticsRange>('7D');
+  const [liveAnalytics, setLiveAnalytics] = useState<AdminAnalyticsOverview | null>(null);
 
-  const chartData = REVENUE_BY_RANGE[range];
+  useEffect(() => {
+    let cancelled = false;
+    adminApi
+      .getAnalyticsOverview(range)
+      .then((res) => {
+        if (!cancelled && res.success && res.data) {
+          setLiveAnalytics(res.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLiveAnalytics(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [range, orderHistory.length]);
+
+  const fallbackChart = REVENUE_BY_RANGE[range];
+  const chartData = useMemo(() => {
+    if (liveAnalytics?.dailyRevenue && liveAnalytics.dailyRevenue.length > 0) {
+      const rangePrefix =
+        range === 'TODAY' ? 'Hôm nay' : range === '30D' ? '30 ngày qua' : '7 ngày qua';
+      return {
+        totalLabel: `${rangePrefix}: ${formatVnd(liveAnalytics.totalRevenueVnd)}`,
+        bars: liveAnalytics.dailyRevenue.map((pt) => ({
+          day: pt.label,
+          amount: pt.amountVnd,
+          percent: Math.max(4, pt.percent),
+        })),
+      };
+    }
+    return fallbackChart;
+  }, [liveAnalytics, range, fallbackChart]);
+
+  const originRows = useMemo(() => {
+    const barColors = ['bg-amber-800', 'bg-amber-600', 'bg-orange-500', 'bg-stone-600'];
+    if (liveAnalytics?.originBreakdown && liveAnalytics.originBreakdown.length > 0) {
+      return liveAnalytics.originBreakdown.map((row, idx) => ({
+        origin: row.origin,
+        share: row.revenueSharePercent,
+        amountVnd: row.totalVnd,
+        barColor: barColors[idx % barColors.length],
+      }));
+    }
+    return ORIGIN_REVENUE_SHARES;
+  }, [liveAnalytics]);
+
+  const totalRevenue = useMemo(
+    () =>
+      orderHistory
+        .filter((o) => o.status !== OrderStatus.CANCELLED && o.status !== OrderStatus.EXPIRED)
+        .reduce((sum, o) => sum + o.totalPayableVnd, 0),
+    [orderHistory]
+  );
+
+  const totalFlashSaleRemaining = useMemo(
+    () => campaign.items.reduce((sum, item) => sum + Math.max(0, item.remainingStock), 0),
+    [campaign]
+  );
+
+  const totalCatalogStock = useMemo(
+    () => products.reduce((sum, p) => sum + (p.skus[0]?.availableStock || 0), 0),
+    [products]
+  );
 
   const lowStockProducts = useMemo(
     () => products.filter((p) => (p.skus[0]?.availableStock ?? 0) < 30),
@@ -80,6 +151,80 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* KPI Summary Cards (Scoped to Overview Tab) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className="bg-white border border-stone-200 rounded-2xl p-5 shadow-sm hover:border-stone-300 transition-all">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Tổng doanh thu
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-stone-900">{formatVnd(totalRevenue)}</div>
+          <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold mt-1.5">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>+18.4% so với tuần trước</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('ORDERS')}
+          className="text-left bg-white border border-stone-200 rounded-2xl p-5 shadow-sm hover:border-amber-300 transition-all"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Đơn hàng đã nhận
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
+              <Package className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-stone-900">{orderHistory.length} đơn</div>
+          <p className="text-xs text-stone-500 mt-1.5">100% đã xác thực thanh toán</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('FLASH_SALE')}
+          className="text-left bg-white border border-stone-200 rounded-2xl p-5 shadow-sm hover:border-rose-300 transition-all"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Suất Flash Sale còn lại
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <Flame className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-rose-600">
+            {totalFlashSaleRemaining} túi
+          </div>
+          <p className="text-xs text-stone-500 mt-1.5">Đang mở bán trên Redis Cluster</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('PRODUCTS')}
+          className="text-left bg-white border border-stone-200 rounded-2xl p-5 shadow-sm hover:border-blue-300 transition-all"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Tồn kho hạt đặc sản
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-extrabold text-stone-900">{totalCatalogStock} túi</div>
+          <p className="text-xs text-stone-500 mt-1.5">
+            {products.length} dòng Micro-lot SCA 85+
+          </p>
+        </button>
+      </div>
+
       {/* Row 1: Visual Revenue Chart + Origin Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
@@ -147,7 +292,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
 
           <div className="space-y-3.5 pt-1">
-            {ORIGIN_REVENUE_SHARES.map((row) => (
+            {originRows.map((row) => (
               <div key={row.origin} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-stone-800 truncate pr-2">{row.origin}</span>
