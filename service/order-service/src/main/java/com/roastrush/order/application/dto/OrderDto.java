@@ -29,6 +29,7 @@ public class OrderDto {
     private long shippingFeeVnd;
     private long discountAmountVnd;
     private long totalPayableVnd;
+    private String paymentMethod;
     private String createdAt;
     private String paidAt;
 
@@ -100,6 +101,7 @@ public class OrderDto {
                 .shippingFeeVnd(entity.getShippingFeeVnd())
                 .discountAmountVnd(entity.getDiscountAmountVnd())
                 .totalPayableVnd(entity.getTotalPayableVnd())
+                .paymentMethod(entity.getPaymentMethod() != null ? entity.getPaymentMethod() : "VNPAY")
                 .createdAt(entity.getCreatedAt() != null ? entity.getCreatedAt().toString() : null)
                 .paidAt(entity.getPaidAt() != null ? entity.getPaidAt().toString() : null)
                 .build();

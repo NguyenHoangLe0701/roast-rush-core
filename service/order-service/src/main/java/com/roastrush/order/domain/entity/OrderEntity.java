@@ -72,6 +72,10 @@ public class OrderEntity extends BaseEntity {
     @Column(name = "total_payable_vnd", nullable = false)
     private long totalPayableVnd;
 
+    @Column(name = "payment_method", length = 20, nullable = false)
+    @Builder.Default
+    private String paymentMethod = "VNPAY";
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 30, nullable = false)
     @Builder.Default

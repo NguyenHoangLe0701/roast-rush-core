@@ -53,6 +53,8 @@ public class CreateReservationOrderRequest {
 
     private String voucherCode;
 
+    private String paymentMethod;
+
     private java.util.List<OrderItemInput> items;
 
     @Data

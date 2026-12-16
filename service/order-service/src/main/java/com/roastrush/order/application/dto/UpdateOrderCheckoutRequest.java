@@ -28,6 +28,7 @@ public class UpdateOrderCheckoutRequest {
     private String ward;
     private String deliveryNote;
     private String voucherCode;
+    private String paymentMethod;
 
     private List<CreateReservationOrderRequest.OrderItemInput> items;
 }
