@@ -160,7 +160,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     }
 
     const pendingProcessOrders = orderHistory.filter(
-      (o) => o.status === OrderStatus.PAID || o.status === OrderStatus.PENDING_PAYMENT
+      (o) => o.status === OrderStatus.PAID
     );
     if (pendingProcessOrders.length > 0) {
       alerts.push({

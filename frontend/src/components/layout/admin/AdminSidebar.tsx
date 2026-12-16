@@ -247,7 +247,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
         <button
           type="button"
-          onClick={logoutUser}
+          onClick={() => logoutUser()}
           title="Đăng xuất"
           className={`w-full flex items-center ${
             collapsed ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2'

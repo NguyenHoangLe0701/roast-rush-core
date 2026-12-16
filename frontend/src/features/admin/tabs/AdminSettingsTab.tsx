@@ -157,12 +157,18 @@ export const AdminSettingsTab: React.FC = () => {
               </div>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={async () => {
-                  const next = !systemSettings.vnpayEnabled;
-                  const ok = await updateSystemSettings({ vnpayEnabled: next });
-                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} cổng thanh toán VNPay.`);
+                  setIsSaving(true);
+                  try {
+                    const next = !systemSettings.vnpayEnabled;
+                    const ok = await updateSystemSettings({ vnpayEnabled: next });
+                    if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} cổng thanh toán VNPay.`);
+                  } finally {
+                    setIsSaving(false);
+                  }
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors disabled:opacity-50 ${
                   systemSettings.vnpayEnabled
                     ? 'bg-emerald-600 text-white'
                     : 'bg-stone-200 text-stone-600'
@@ -178,8 +184,16 @@ export const AdminSettingsTab: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() => void updateSystemSettings({ vnpayVerifyHmac: !systemSettings.vnpayVerifyHmac })}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                disabled={isSaving}
+                onClick={async () => {
+                  setIsSaving(true);
+                  try {
+                    await updateSystemSettings({ vnpayVerifyHmac: !systemSettings.vnpayVerifyHmac });
+                  } finally {
+                    setIsSaving(false);
+                  }
+                }}
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg border disabled:opacity-50 ${
                   systemSettings.vnpayVerifyHmac
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-stone-100 text-stone-500 border-stone-200'
@@ -199,12 +213,18 @@ export const AdminSettingsTab: React.FC = () => {
               </div>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={async () => {
-                  const next = !systemSettings.momoEnabled;
-                  const ok = await updateSystemSettings({ momoEnabled: next });
-                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} ví điện tử MoMo.`);
+                  setIsSaving(true);
+                  try {
+                    const next = !systemSettings.momoEnabled;
+                    const ok = await updateSystemSettings({ momoEnabled: next });
+                    if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} ví điện tử MoMo.`);
+                  } finally {
+                    setIsSaving(false);
+                  }
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors disabled:opacity-50 ${
                   systemSettings.momoEnabled
                     ? 'bg-emerald-600 text-white'
                     : 'bg-stone-200 text-stone-600'
@@ -220,8 +240,16 @@ export const AdminSettingsTab: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() => void updateSystemSettings({ momoVerifyHmac: !systemSettings.momoVerifyHmac })}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                disabled={isSaving}
+                onClick={async () => {
+                  setIsSaving(true);
+                  try {
+                    await updateSystemSettings({ momoVerifyHmac: !systemSettings.momoVerifyHmac });
+                  } finally {
+                    setIsSaving(false);
+                  }
+                }}
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg border disabled:opacity-50 ${
                   systemSettings.momoVerifyHmac
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-stone-100 text-stone-500 border-stone-200'
@@ -242,12 +270,18 @@ export const AdminSettingsTab: React.FC = () => {
             </div>
             <button
               type="button"
+              disabled={isSaving}
               onClick={async () => {
-                const next = !(systemSettings.codEnabled !== false);
-                const ok = await updateSystemSettings({ codEnabled: next });
-                if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} phương thức thanh toán COD.`);
+                setIsSaving(true);
+                try {
+                  const next = !(systemSettings.codEnabled !== false);
+                  const ok = await updateSystemSettings({ codEnabled: next });
+                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} phương thức thanh toán COD.`);
+                } finally {
+                  setIsSaving(false);
+                }
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors disabled:opacity-50 ${
                 systemSettings.codEnabled !== false
                   ? 'bg-emerald-600 text-white'
                   : 'bg-stone-200 text-stone-600'

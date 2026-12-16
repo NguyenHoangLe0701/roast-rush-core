@@ -40,8 +40,14 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     reloadStorefrontData,
   } = useRoastRush();
 
+  const toLocalDatetimeInput = (timestampMs: number) => {
+    const d = new Date(timestampMs);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const [showAddFsModal, setShowAddFsModal] = useState(false);
-  const [fsProductId, setFsProductId] = useState<string>(products[0]?.id || 'prod-01');
+  const [fsProductId, setFsProductId] = useState<string>(products[0]?.id || '');
   const [fsSalePrice, setFsSalePrice] = useState<string>('390000');
   const [fsAllocatedStock, setFsAllocatedStock] = useState<string>('40');
   const [fsMaxPerCustomer, setFsMaxPerCustomer] = useState<string>('2');
@@ -49,15 +55,21 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   const [isLoadingRes, setIsLoadingRes] = useState(false);
   const [isSweepingRes, setIsSweepingRes] = useState(false);
 
+  useEffect(() => {
+    if (!fsProductId && products.length > 0) {
+      setFsProductId(products[0].id);
+    }
+  }, [products, fsProductId]);
+
   // Flash Sale Campaign Lifecycle State
   const [campaigns, setCampaigns] = useState<FlashSaleCampaign[]>([]);
   const [showCampaignForm, setShowCampaignForm] = useState(false);
   const [campTitle, setCampTitle] = useState('');
   const [campStartLocal, setCampStartLocal] = useState(() =>
-    new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16)
+    toLocalDatetimeInput(Date.now() + 60 * 60 * 1000)
   );
   const [campEndLocal, setCampEndLocal] = useState(() =>
-    new Date(Date.now() + 25 * 60 * 60 * 1000).toISOString().slice(0, 16)
+    toLocalDatetimeInput(Date.now() + 25 * 60 * 60 * 1000)
   );
   const [campStatus, setCampStatus] = useState<FlashSaleStatus>(FlashSaleStatus.UPCOMING);
   const [isSavingCampaign, setIsSavingCampaign] = useState(false);
@@ -196,15 +208,17 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     }
   };
 
-  const handleAddFlashSaleSubmit = (e: React.FormEvent) => {
+  const handleAddFlashSaleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    createNewFlashSaleItem({
+    const ok = await createNewFlashSaleItem({
       productId: fsProductId,
       salePriceVnd: parseInt(fsSalePrice, 10) || 350000,
       totalAllocatedStock: parseInt(fsAllocatedStock, 10) || 30,
       maxPerCustomer: parseInt(fsMaxPerCustomer, 10) || 2,
     });
+    if (!ok) return;
     setShowAddFsModal(false);
+    await fetchCampaigns();
   };
 
   const reservationRows = backendReservations;
@@ -450,38 +464,46 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {filteredFlashSaleItems.map((item) => (
+              {filteredFlashSaleItems.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-stone-400">
+                    Chưa có sản phẩm Flash Sale nào phù hợp.
+                  </td>
+                </tr>
+              ) : (
+                filteredFlashSaleItems.map((item) => (
                 <tr key={item.id} className="hover:bg-stone-50">
                   <td className="py-4 font-mono font-semibold text-stone-700">{item.skuCode}</td>
                   <td className="py-4 font-bold text-stone-900">{item.productName}</td>
                   <td className="py-4">
                     <input
                       type="number"
+                      key={`${item.id}-price-${item.salePriceVnd}`}
                       step={10000}
-                      value={item.salePriceVnd}
-                      onChange={(e) =>
-                        updateFlashSaleItemConfig(
-                          item.id,
-                          Number(e.target.value),
-                          item.maxPerCustomer
-                        )
-                      }
+                      min={10000}
+                      defaultValue={item.salePriceVnd}
+                      onBlur={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isNaN(val) && val >= 10000 && val !== item.salePriceVnd) {
+                          void updateFlashSaleItemConfig(item.id, val, item.maxPerCustomer);
+                        }
+                      }}
                       className="w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 font-bold text-red-600"
                     />
                   </td>
                   <td className="py-4">
                     <input
                       type="number"
+                      key={`${item.id}-max-${item.maxPerCustomer}`}
                       min={1}
                       max={10}
-                      value={item.maxPerCustomer}
-                      onChange={(e) =>
-                        updateFlashSaleItemConfig(
-                          item.id,
-                          item.salePriceVnd,
-                          Number(e.target.value)
-                        )
-                      }
+                      defaultValue={item.maxPerCustomer}
+                      onBlur={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isNaN(val) && val >= 1 && val !== item.maxPerCustomer) {
+                          void updateFlashSaleItemConfig(item.id, item.salePriceVnd, val);
+                        }
+                      }}
                       className="w-16 px-2.5 py-1.5 rounded-lg border border-stone-300 font-bold text-stone-800"
                     />
                   </td>
@@ -509,7 +531,8 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
                     </div>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
@@ -624,8 +647,10 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
                                   manualReleaseReservation();
                                 }
                                 await fetchActiveReservations();
+                                void reloadStorefrontData();
+                                showToast('success', `Đã thu hồi giữ chỗ #${res.orderCode}.`);
                               } catch {
-                                // Handled silently if reservation already released
+                                showToast('error', 'Không thể thu hồi giữ chỗ (có thể phiên đã hết hạn hoặc được xử lý).');
                               }
                             }}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition"

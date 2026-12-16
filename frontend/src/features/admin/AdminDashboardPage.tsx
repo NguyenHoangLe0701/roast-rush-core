@@ -118,7 +118,7 @@ export const AdminDashboardPage: React.FC = () => {
       {adminActiveTab === 'OVERVIEW' && (
         <AdminOverviewTab
           setActiveTab={setAdminActiveTab}
-          filteredOrders={filteredOrders}
+          filteredOrders={orderHistory}
           onInspectOrder={setSelectedOrderModal}
         />
       )}

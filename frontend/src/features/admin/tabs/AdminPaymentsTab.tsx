@@ -279,6 +279,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
                             className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                               tx.provider === PaymentProvider.VNPAY
                                 ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : tx.provider === PaymentProvider.VIETQR
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : tx.provider === PaymentProvider.COD
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
                                 : 'bg-pink-50 text-pink-700 border border-pink-200'
                             }`}
                           >
@@ -332,7 +336,11 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ searchKeywor
                       </td>
                       <td className="py-4 text-stone-500">
                         <div className="inline-flex items-center gap-1 text-stone-700 font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          {tx.status === PaymentStatus.SUCCESS ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                          )}
                           <span>
                             {tx.processedAt
                               ? new Date(tx.processedAt).toLocaleString('vi-VN')

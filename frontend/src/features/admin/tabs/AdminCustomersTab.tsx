@@ -182,13 +182,17 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       setFormFeedback('Vui lòng nhập đầy đủ Họ tên, Email và Số điện thoại.');
       return;
     }
-    await createCustomerMember({
+    const ok = await createCustomerMember({
       name: newName.trim(),
       email: newEmail.trim(),
       phone: newPhone.trim(),
       address: newAddress.trim() || 'Chưa cập nhật địa chỉ giao hàng',
       tier: newTier,
     });
+    if (!ok) {
+      setFormFeedback('Không thể thêm hội viên. Vui lòng kiểm tra lại thông tin hoặc email.');
+      return;
+    }
     setNewName('');
     setNewEmail('');
     setNewPhone('');

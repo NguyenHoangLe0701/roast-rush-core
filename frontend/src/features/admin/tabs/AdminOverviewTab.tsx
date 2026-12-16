@@ -96,7 +96,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const totalRevenue = useMemo(
     () =>
       orderHistory
-        .filter((o) => o.status !== OrderStatus.CANCELLED && o.status !== OrderStatus.EXPIRED)
+        .filter(
+          (o) =>
+            o.status === OrderStatus.PAID ||
+            o.status === OrderStatus.ROASTING_PACKING ||
+            o.status === OrderStatus.SHIPPING ||
+            o.status === OrderStatus.DELIVERED
+        )
         .reduce((sum, o) => sum + o.totalPayableVnd, 0),
     [orderHistory]
   );
@@ -107,7 +113,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   );
 
   const totalCatalogStock = useMemo(
-    () => products.reduce((sum, p) => sum + (p.skus[0]?.availableStock || 0), 0),
+    () =>
+      products.reduce(
+        (sum, p) => sum + p.skus.reduce((sSum, s) => sSum + Math.max(0, s.availableStock), 0),
+        0
+      ),
     [products]
   );
 
@@ -155,7 +165,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
           <div className="text-2xl font-extrabold text-stone-900">{orderHistory.length} đơn</div>
           <p className="text-xs text-stone-500 mt-1.5">
-            {orderHistory.filter((o) => o.status !== OrderStatus.PENDING_PAYMENT && o.status !== OrderStatus.CANCELLED && o.status !== OrderStatus.EXPIRED).length} đơn đã thanh toán
+            {
+              orderHistory.filter(
+                (o) =>
+                  o.status === OrderStatus.PAID ||
+                  o.status === OrderStatus.ROASTING_PACKING ||
+                  o.status === OrderStatus.SHIPPING ||
+                  o.status === OrderStatus.DELIVERED
+              ).length
+            }{' '}
+            đơn đã thanh toán
           </p>
         </button>
 
@@ -413,28 +432,51 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {filteredOrders.slice(0, 5).map((ord) => (
-                <tr key={ord.id} className="hover:bg-stone-50">
-                  <td className="py-3.5 font-mono font-bold text-stone-900">{ord.orderCode}</td>
-                  <td className="py-3.5 text-stone-700">{ord.shippingAddress.recipientName}</td>
-                  <td className="py-3.5 font-bold text-stone-900">{formatVnd(ord.totalPayableVnd)}</td>
-                  <td className="py-3.5">
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">
-                      {ord.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onInspectOrder(ord)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Xem</span>
-                    </button>
+              {filteredOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-stone-400">
+                    Chưa có đơn hàng nào trong hệ thống.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredOrders.slice(0, 5).map((ord) => {
+                  const isNegative =
+                    ord.status === OrderStatus.CANCELLED ||
+                    ord.status === OrderStatus.EXPIRED ||
+                    ord.status === OrderStatus.REFUNDED;
+                  const isPending = ord.status === OrderStatus.PENDING_PAYMENT;
+                  return (
+                    <tr key={ord.id} className="hover:bg-stone-50">
+                      <td className="py-3.5 font-mono font-bold text-stone-900">{ord.orderCode}</td>
+                      <td className="py-3.5 text-stone-700">{ord.shippingAddress.recipientName}</td>
+                      <td className="py-3.5 font-bold text-stone-900">{formatVnd(ord.totalPayableVnd)}</td>
+                      <td className="py-3.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-full border font-bold text-[11px] ${
+                            isNegative
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : isPending
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {ord.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onInspectOrder(ord)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Xem</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

@@ -197,6 +197,11 @@ export interface PublicSettingsDto {
   codEnabled?: boolean;
 }
 
+export interface SystemSettingsDto extends PublicSettingsDto {
+  vnpayVerifyHmac: boolean;
+  momoVerifyHmac: boolean;
+}
+
 export interface BackendReservationDto {
   id: string;
   reservationToken: string;
@@ -367,6 +372,11 @@ export const adminApi = {
       orderCodes,
       status,
     });
+    return data;
+  },
+
+  getProductBySlugApi: async (slug: string): Promise<ApiResponse<Product>> => {
+    const { data } = await axiosClient.get<ApiResponse<Product>>(`/products/${slug}`);
     return data;
   },
 
@@ -569,6 +579,13 @@ export const adminApi = {
   forceReleaseReservationApi: async (reservationId: string): Promise<ApiResponse<void>> => {
     const { data } = await axiosClient.post<ApiResponse<void>>(
       `/admin/reservations/${reservationId}/release`
+    );
+    return data;
+  },
+
+  cancelReservationApi: async (reservationId: string): Promise<ApiResponse<unknown>> => {
+    const { data } = await axiosClient.post<ApiResponse<unknown>>(
+      `/reservations/${reservationId}/cancel`
     );
     return data;
   },
@@ -855,8 +872,8 @@ export const adminApi = {
     momoEnabled: boolean;
     momoVerifyHmac: boolean;
     codEnabled?: boolean;
-  }): Promise<ApiResponse<unknown>> => {
-    const { data } = await axiosClient.put('/admin/settings', payload);
+  }): Promise<ApiResponse<SystemSettingsDto>> => {
+    const { data } = await axiosClient.put<ApiResponse<SystemSettingsDto>>('/admin/settings', payload);
     return data;
   },
 

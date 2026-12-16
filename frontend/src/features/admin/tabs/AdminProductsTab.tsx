@@ -199,8 +199,12 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
         cuppingScore: parseFloat(editSca) || editingProduct.coffeeMetadata.cuppingScore,
         roastLevel: editRoast,
         processMethod: editProcess,
-        basePriceVnd: parseInt(editPrice, 10) || editingProduct.skus[0].basePriceVnd,
-        availableStock: parseInt(editStock, 10) ?? editingProduct.skus[0].availableStock,
+        basePriceVnd: Number.isNaN(parseInt(editPrice, 10))
+          ? editingProduct.skus[0]?.basePriceVnd || 100000
+          : Math.max(1000, parseInt(editPrice, 10)),
+        availableStock: Number.isNaN(parseInt(editStock, 10))
+          ? editingProduct.skus[0]?.availableStock ?? 0
+          : Math.max(0, parseInt(editStock, 10)),
         shortDescription: editDesc.trim(),
         thumbnailUrl: editThumbnailUrl.trim() || editingProduct.thumbnailUrl,
       });
@@ -216,8 +220,11 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
 
   const handleAddProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    await createNewProduct({
+    if (!newName.trim() || !newOrigin.trim() || !newRegion.trim()) {
+      showToast('warn', 'Vui lòng nhập đầy đủ Tên sản phẩm, Quốc gia và Vùng trồng.');
+      return;
+    }
+    const ok = await createNewProduct({
       name: newName.trim(),
       originCountry: newOrigin.trim(),
       region: newRegion.trim(),
@@ -225,11 +232,12 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
       altitudeMasl: newAltitude.trim(),
       cuppingScore: parseFloat(newSca) || 88.0,
       basePriceVnd: parseInt(newPrice, 10) || 450000,
-      availableStock: parseInt(newStock, 10) || 25,
+      availableStock: Number.isNaN(parseInt(newStock, 10)) ? 25 : Math.max(0, parseInt(newStock, 10)),
       shortDescription: newDesc.trim(),
       tastingNotes: newNotes.split(',').map((s) => s.trim()).filter(Boolean),
       thumbnailUrl: newThumbnailUrl.trim(),
     });
+    if (!ok) return;
     setNewName('');
     setNewThumbnailUrl('');
     setShowAddModal(false);
@@ -437,11 +445,53 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                 <label className="font-semibold text-stone-700 block mb-1">Số lượng nhập kho</label>
                 <input
                   type="number"
+                  min={0}
                   value={newStock}
                   onChange={(e) => setNewStock(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
                 />
               </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Giống hạt (Varietal)</label>
+                <input
+                  type="text"
+                  value={newVarietal}
+                  onChange={(e) => setNewVarietal(e.target.value)}
+                  placeholder="VD: Geisha, Bourbon..."
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Độ cao (MASL)</label>
+                <input
+                  type="text"
+                  value={newAltitude}
+                  onChange={(e) => setNewAltitude(e.target.value)}
+                  placeholder="VD: 1.750 - 1.900m"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Hương vị (cách bởi dấu phẩy)</label>
+                <input
+                  type="text"
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder="Hoa nhài, Cam Bergamot, Mật ong"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="font-semibold text-stone-700 block mb-1">Mô tả ngắn</label>
+              <textarea
+                rows={2}
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="Mô tả mẻ rang, câu chuyện nông trại..."
+                className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
@@ -560,12 +610,16 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                       <td className="py-4">
                         <input
                           type="number"
+                          key={`${product.id}-${sku.basePriceVnd}`}
                           step={10000}
-                          value={sku.basePriceVnd}
-                          onChange={async (e) => {
+                          min={1000}
+                          defaultValue={sku.basePriceVnd}
+                          onBlur={async (e) => {
+                            const nextVal = Number(e.target.value);
+                            if (Number.isNaN(nextVal) || nextVal < 1000 || nextVal === sku.basePriceVnd) return;
                             await updateProductPriceAndStatus(
                               product.id,
-                              Number(e.target.value),
+                              nextVal,
                               product.active
                             );
                             setReloadTick((t) => t + 1);
@@ -835,7 +889,36 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                           {sku.weightGrams}g • {sku.grindOption} • Giá: {formatVnd(sku.basePriceVnd)} • Tồn: {sku.availableStock}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="number"
+                          key={`${sku.id}-price-${sku.basePriceVnd}`}
+                          defaultValue={sku.basePriceVnd}
+                          min={1000}
+                          step={5000}
+                          title="Giá bán SKU (VNĐ) - rời ô để lưu"
+                          onBlur={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isNaN(val) && val >= 1000 && val !== sku.basePriceVnd) {
+                              void handleUpdateSkuVariant(sku.id, val, sku.availableStock);
+                            }
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-bold text-stone-900"
+                        />
+                        <input
+                          type="number"
+                          key={`${sku.id}-stock-${sku.availableStock}`}
+                          defaultValue={sku.availableStock}
+                          min={0}
+                          title="Tồn kho SKU - rời ô để lưu"
+                          onBlur={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isNaN(val) && val >= 0 && val !== sku.availableStock) {
+                              void handleUpdateSkuVariant(sku.id, sku.basePriceVnd, val);
+                            }
+                          }}
+                          className="w-16 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-bold text-stone-900"
+                        />
                         <button
                           type="button"
                           disabled={skuBusyId === sku.id}
