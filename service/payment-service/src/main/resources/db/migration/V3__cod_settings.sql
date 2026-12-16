@@ -1,0 +1,3 @@
+ALTER TABLE system_settings
+    ADD COLUMN IF NOT EXISTS cod_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+

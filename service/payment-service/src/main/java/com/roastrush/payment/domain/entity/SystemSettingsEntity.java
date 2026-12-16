@@ -51,5 +51,9 @@ public class SystemSettingsEntity extends BaseEntity {
     @Column(name = "momo_verify_hmac", nullable = false)
     @Builder.Default
     private boolean momoVerifyHmac = true;
+
+    @Column(name = "cod_enabled", nullable = false)
+    @Builder.Default
+    private boolean codEnabled = true;
 }
 

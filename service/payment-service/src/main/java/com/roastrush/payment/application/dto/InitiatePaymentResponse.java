@@ -1,6 +1,7 @@
 package com.roastrush.payment.application.dto;
 
 import com.roastrush.payment.domain.model.PaymentProvider;
+import com.roastrush.payment.domain.model.PaymentStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,5 +24,7 @@ public class InitiatePaymentResponse {
     private String transferContent;
     private String idempotencyKey;
     private String expiresAt;
+    private boolean codConfirmed;
+    private PaymentStatus status;
 }
 

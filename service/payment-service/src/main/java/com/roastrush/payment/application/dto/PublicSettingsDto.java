@@ -14,5 +14,6 @@ public class PublicSettingsDto {
     private long freeShippingThresholdVnd;
     private boolean vnpayEnabled;
     private boolean momoEnabled;
+    private boolean codEnabled;
 }
 

@@ -17,5 +17,6 @@ public class SystemSettingsDto {
     private boolean vnpayVerifyHmac;
     private boolean momoEnabled;
     private boolean momoVerifyHmac;
+    private Boolean codEnabled;
 }
 
