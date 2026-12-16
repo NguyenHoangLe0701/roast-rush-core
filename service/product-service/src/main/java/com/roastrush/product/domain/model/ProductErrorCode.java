@@ -20,7 +20,9 @@ public enum ProductErrorCode implements ErrorCode {
     FLASH_SALE_ITEM_NOT_FOUND("FLASH_SALE_ITEM_NOT_FOUND", "Không tìm thấy suất Flash Sale.", HttpStatus.NOT_FOUND),
     FLASH_SALE_SOLD_OUT("FLASH_SALE_SOLD_OUT", "Rất tiếc, suất Flash Sale đã hết hàng.", HttpStatus.CONFLICT),
     FLASH_SALE_QUOTA_EXCEEDED("FLASH_SALE_QUOTA_EXCEEDED", "Bạn đã vượt quá giới hạn số túi tối đa cho mỗi khách hàng.", HttpStatus.CONFLICT),
-    VOUCHER_INVALID("VOUCHER_INVALID", "Mã giảm giá không tồn tại hoặc không đủ điều kiện áp dụng.", HttpStatus.BAD_REQUEST);
+    VOUCHER_INVALID("VOUCHER_INVALID", "Mã giảm giá không tồn tại hoặc không đủ điều kiện áp dụng.", HttpStatus.BAD_REQUEST),
+    REVIEW_NOT_FOUND("REVIEW_NOT_FOUND", "Không tìm thấy đánh giá sản phẩm.", HttpStatus.NOT_FOUND),
+    REVIEW_UNAUTHORIZED("REVIEW_UNAUTHORIZED", "Vui lòng đăng nhập để gửi đánh giá sản phẩm.", HttpStatus.UNAUTHORIZED);
 
     private final String code;
     private final String message;
