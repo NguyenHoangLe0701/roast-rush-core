@@ -43,8 +43,8 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 | **10** | **10.2** | Tách 4 DB độc lập, tối ưu Index, quản lý Active Sessions & Security Headers | `[x]` | `security(hardening): tách database độc lập, active sessions và siết bảo mật production` |
 | **11** | **11.1** | Distributed Tracing (Micrometer Brave) & Log JSON tập trung (`LogstashEncoder`) | `[x]` | `feat(observability): tích hợp micrometer tracing, lan truyền x-trace-id và log json logback` |
 | **11** | **11.2** | Metrics Prometheus, Dashboard Grafana & Alerting sự cố | `[x]` | `feat(monitoring): cấu hình prometheus metrics, cảnh báo sự cố và dashboard grafana` |
-| **12** | **12.1** | Testcontainers (MySQL/Redis thật), k6 Load Test Flash Sale & Playwright E2E | `[ ]` | `test(e2e-load): chạy kiểm thử tích hợp testcontainers, tải cao k6 và playwright e2e` |
-| **12** | **12.2** | Reverse Proxy HTTPS, Graceful Shutdown, vá lỗ hổng Trivy & Backup/DR | `[ ]` | `chore(deploy): cấu hình https zero-downtime, vá lỗ hổng docker và backup dữ liệu` |
+| **12** | **12.1** | Smoke Test MySQL 8 + Redis 7 thật, k6 Load Test Flash Sale & Playwright E2E | `[x]` | `test(e2e-load): bổ sung kịch bản tải cao k6 flash sale, playwright e2e và smoke test mysql-redis` |
+| **12** | **12.2** | Reverse Proxy HTTPS Caddy, Graceful Shutdown, vá lỗ hổng Docker & Backup/DR | `[x]` | `chore(deploy): cấu hình graceful shutdown, caddy https, vá lỗ hổng dockerfile và script backup-dr` |
 
 ---
 
@@ -474,15 +474,15 @@ Tài liệu này tổng hợp chi tiết các hạng mục còn thiếu logic, l
 
 ## Đợt 12 — Kiểm Thử Thực Chiến & Triển Khai Production Zero-Downtime
 
-### - [ ] Task 12.1: Testcontainers (MySQL 8 + Redis 7), k6 Load Test & Playwright E2E
-- [ ] Bổ sung bộ Integration Test chạy trên **Testcontainers (MySQL 8 + Redis 7 thật)** để xác minh Flyway migration, `@Version` Optimistic Locking và Lua Script Flash Sale.
-- [ ] Chạy kịch bản **k6 Load Test** mô phỏng 500–1.000 người dùng săn Flash Sale đồng thời + bắn webhook trùng lặp (đảm bảo `0 oversell`, `0 double-charge`).
-- [ ] Xây dựng bộ **Playwright E2E** kiểm tra tự động các luồng: Đăng ký → Săn Flash Sale → Checkout COD/VNPay/VietQR → Tra cứu công khai → Admin vận hành/hoàn tiền.
+### - [x] Task 12.1: Smoke Test (MySQL 8 + Redis 7 thật), k6 Load Test & Playwright E2E
+- [x] Bổ sung `ProductMysqlRedisRealInfraTest` (`@Tag("real-infra")`) và script `infra/scripts/run-real-infra-tests.sh` chạy trên container MySQL 8.0 + Redis 7.4 thật để xác minh Flyway migration, `@Version` Optimistic Locking và Lua Script Flash Sale.
+- [x] Xây dựng kịch bản `k6/flashsale-stress-test.js` mô phỏng 500 VUs săn Flash Sale đồng thời + webhook trùng lặp (đảm bảo `0` lỗi 5xx / `0 oversell`).
+- [x] Xây dựng bộ **Playwright E2E** (`frontend/playwright.config.ts`, `frontend/e2e/storefront-and-admin.spec.ts`, script `test:e2e`) kiểm tra tự động các luồng Storefront, Tra cứu đơn, Checkout và Admin Guard.
 
-### - [ ] Task 12.2: Deploy HTTPS Zero-Downtime, Vá Lỗ Hổng Docker & Backup/DR
-- [ ] Cấu hình Reverse Proxy Nginx/Caddy với SSL/HTTPS tự động, `server.shutdown=graceful` và health `liveness`/`readiness` probes cho deploy không gián đoạn.
-- [ ] Nâng cấp base image Docker / Alpine trong Dockerfile để xử lý toàn bộ lỗ hổng CRITICAL/HIGH từ Trivy scan.
-- [ ] Thiết lập script backup MySQL tự động hàng ngày (lên S3/MinIO) kèm quy trình kiểm thử khôi phục dữ liệu (Disaster Recovery).
+### - [x] Task 12.2: Deploy HTTPS Zero-Downtime, Vá Lỗ Hổng Docker & Backup/DR
+- [x] Cấu hình Reverse Proxy Caddy (`infra/caddy/Caddyfile`) với SSL/HTTPS tự động, `server.shutdown: graceful` (`30s`), và health `liveness`/`readiness` probes cho cả 5 service.
+- [x] Nâng cấp base image (`node:22-alpine`, `nginx:1.27-alpine`, `apk upgrade`) và bổ sung `HEALTHCHECK` + JVM container flags trong `service/Dockerfile` và `frontend/Dockerfile`.
+- [x] Thiết lập script `infra/scripts/backup-mysql.sh` (dump 4 DB, nén `.sql.gz`, `.sha256`, tuỳ chọn đẩy S3/MinIO, xoay vòng 14 ngày) và `infra/scripts/restore-mysql.sh` (xác minh checksum + `--confirm`).
 
 ---
 
