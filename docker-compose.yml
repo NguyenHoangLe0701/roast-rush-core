@@ -272,6 +272,8 @@ volumes:
       VIETQR_BANK_ID: ${VIETQR_BANK_ID:-VCB}
       VIETQR_ACCOUNT_NO: ${VIETQR_ACCOUNT_NO:-1029384756}
       VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-CTCP CA PHE DAC SAN ROASTRUSH}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-ROASTRUSH01}
+      VIETQR_WEBHOOK_TOKEN: ${VIETQR_WEBHOOK_TOKEN:-roastrush_vietqr_sepay_webhook_token_2026}
       PAYMENT_RETURN_URL: ${PAYMENT_RETURN_URL:-http://localhost:5173/orders}
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:

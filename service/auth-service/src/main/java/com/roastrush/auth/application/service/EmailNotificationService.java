@@ -68,17 +68,24 @@ public class EmailNotificationService {
             return;
         }
         boolean isRefund = "REFUNDED".equalsIgnoreCase(eventType);
+        boolean isCod = "COD_CONFIRMED".equalsIgnoreCase(eventType);
         String safeName = StringUtils.hasText(customerName) ? customerName : "Quý khách";
         String formattedAmount = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"))
                 .format(Math.max(0L, amountVnd)) + "₫";
         String subject = isRefund
                 ? "[RoastRush] Xác nhận hoàn tiền đơn hàng #" + orderCode
+                : isCod
+                ? "[RoastRush] Xác nhận đặt hàng COD #" + orderCode
                 : "[RoastRush] Xác nhận thanh toán đơn hàng #" + orderCode;
         String headline = isRefund
                 ? "Giao dịch hoàn tiền đã được xử lý thành công"
+                : isCod
+                ? "Đơn hàng COD của bạn đã được xác nhận"
                 : "Đơn hàng của bạn đã được thanh toán thành công";
         String bodyDesc = isRefund
                 ? "Khoản thanh toán cho đơn hàng <strong>#" + escapeHtml(orderCode) + "</strong> đã được hoàn tiền và tồn kho đã được cập nhật."
+                : isCod
+                ? "Đơn hàng thanh toán khi nhận hàng (COD) <strong>#" + escapeHtml(orderCode) + "</strong> đang được xưởng rang RoastRush chuẩn bị và sẽ thu hộ khi giao."
                 : "Đơn hàng <strong>#" + escapeHtml(orderCode) + "</strong> đã được xác nhận thanh toán. Xưởng rang RoastRush sẽ tiến hành chuẩn bị mẻ rang mới nhất cho bạn.";
 
         String html = """
