@@ -43,6 +43,7 @@ export const CheckoutSection: React.FC = () => {
     selectedProvider,
     setSelectedProvider,
     setActivePage,
+    systemSettings,
     manualReleaseReservation,
     processIdempotentPayment,
   } = useRoastRush();
@@ -58,7 +59,8 @@ export const CheckoutSection: React.FC = () => {
   const [voucherInput, setVoucherInput] = useState('');
   const [showQrModal, setShowQrModal] = useState(false);
 
-  const shippingFee = cartItems.length > 0 ? (cartSubtotal >= 500000 ? 0 : 30000) : 0;
+  const freeShippingThreshold = systemSettings.freeShippingThresholdVnd ?? 500000;
+  const shippingFee = cartItems.length > 0 ? (cartSubtotal >= freeShippingThreshold ? 0 : 30000) : 0;
   const finalTotal = Math.max(0, cartSubtotal + shippingFee - voucherDiscountAmount);
 
   const handleApplyVoucher = (e: React.FormEvent) => {
@@ -78,6 +80,7 @@ export const CheckoutSection: React.FC = () => {
       recipientName,
       recipientPhone,
       streetAddress: `${address}, ${province}`,
+      province,
       deliveryNote: fullNote || undefined,
     });
   };

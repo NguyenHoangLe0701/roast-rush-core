@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
 import {
   CartItem,
   FlashSaleCampaign,
@@ -21,6 +22,8 @@ import {
   SPECIALTY_PRODUCTS,
 } from '../data/mockData';
 import { generateIdempotencyKey } from '../lib/http/axiosClient';
+import { authApi } from '../features/auth/api/auth.api';
+import { adminApi } from '../features/admin/api/admin.api';
 import { AdminTab } from '../components/layout/admin/AdminSidebar';
 
 export type ActivePage =
@@ -43,6 +46,28 @@ export interface UserProfile {
   defaultAddress: string;
   role: 'CUSTOMER' | 'ADMIN';
   memberTier: 'MEMBER' | 'GOLD' | 'ROASTER_VIP';
+}
+
+export interface CustomerMember {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  tier: 'MEMBER' | 'GOLD' | 'ROASTER_VIP';
+  status: 'ACTIVE' | 'LOCKED';
+  ordersCount: number;
+  totalSpent: number;
+  joinedAt: string;
+}
+
+export interface SystemSettingsConfig {
+  reservationTtlMinutes: number;
+  freeShippingThresholdVnd: number;
+  vnpayEnabled: boolean;
+  vnpayVerifyHmac: boolean;
+  momoEnabled: boolean;
+  momoVerifyHmac: boolean;
 }
 
 export interface ToastNotification {
@@ -238,6 +263,193 @@ const INITIAL_DEMO_TRANSACTIONS: PaymentTransaction[] = [
   },
 ];
 
+const DEFAULT_SYSTEM_SETTINGS: SystemSettingsConfig = {
+  reservationTtlMinutes: 15,
+  freeShippingThresholdVnd: 500000,
+  vnpayEnabled: true,
+  vnpayVerifyHmac: true,
+  momoEnabled: true,
+  momoVerifyHmac: true,
+};
+
+const INITIAL_CUSTOMERS: CustomerMember[] = [
+  {
+    id: 'cus-01',
+    name: 'Nguyễn Minh Quân',
+    email: 'minhquan@roastrush.vn',
+    phone: '0908123456',
+    address: '68 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. HCM',
+    tier: 'ROASTER_VIP',
+    status: 'ACTIVE',
+    ordersCount: 6,
+    totalSpent: 5890000,
+    joinedAt: '2026-08-14T09:30:00+07:00',
+  },
+  {
+    id: 'cus-02',
+    name: 'Trần Hoàng Nam',
+    email: 'hoangnam@gmail.com',
+    phone: '0912345678',
+    address: '124 Điện Biên Phủ, Quận 3, TP. HCM',
+    tier: 'ROASTER_VIP',
+    status: 'ACTIVE',
+    ordersCount: 5,
+    totalSpent: 4620000,
+    joinedAt: '2026-09-02T14:15:00+07:00',
+  },
+  {
+    id: 'cus-03',
+    name: 'Lê Thu Hà',
+    email: 'thuha.le@company.vn',
+    phone: '0987654321',
+    address: '45 Lý Thường Kiệt, Q. Hoàn Kiếm, Hà Nội',
+    tier: 'GOLD',
+    status: 'ACTIVE',
+    ordersCount: 4,
+    totalSpent: 3140000,
+    joinedAt: '2026-09-18T11:20:00+07:00',
+  },
+  {
+    id: 'cus-04',
+    name: 'Phạm Quốc Bảo',
+    email: 'quocbao.coffee@gmail.com',
+    phone: '0903456789',
+    address: '18 Bạch Đằng, Q. Hải Châu, Đà Nẵng',
+    tier: 'GOLD',
+    status: 'ACTIVE',
+    ordersCount: 3,
+    totalSpent: 2490000,
+    joinedAt: '2026-10-01T08:45:00+07:00',
+  },
+  {
+    id: 'cus-05',
+    name: 'Vũ Ngọc Ánh',
+    email: 'ngocanh.vu@studio.vn',
+    phone: '0938112233',
+    address: '205 Thảo Điền, TP. Thủ Đức, TP. HCM',
+    tier: 'ROASTER_VIP',
+    status: 'ACTIVE',
+    ordersCount: 7,
+    totalSpent: 6410000,
+    joinedAt: '2026-07-22T16:10:00+07:00',
+  },
+  {
+    id: 'cus-06',
+    name: 'Đặng Hữu Phước',
+    email: 'huuphuoc.dang@outlook.com',
+    phone: '0977445566',
+    address: '89 Phan Chu Trinh, TP. Đà Lạt, Lâm Đồng',
+    tier: 'GOLD',
+    status: 'ACTIVE',
+    ordersCount: 3,
+    totalSpent: 2150000,
+    joinedAt: '2026-10-12T10:00:00+07:00',
+  },
+  {
+    id: 'cus-07',
+    name: 'Hoàng Gia Huy',
+    email: 'giahuy.dev@gmail.com',
+    phone: '0909887766',
+    address: '12 Nguyễn Trãi, Q. Thanh Xuân, Hà Nội',
+    tier: 'MEMBER',
+    status: 'ACTIVE',
+    ordersCount: 2,
+    totalSpent: 1270000,
+    joinedAt: '2026-10-25T19:30:00+07:00',
+  },
+  {
+    id: 'cus-08',
+    name: 'Bùi Thanh Trúc',
+    email: 'thanhtruc.bui@gmail.com',
+    phone: '0918223344',
+    address: '302 Cách Mạng Tháng 8, Quận 10, TP. HCM',
+    tier: 'MEMBER',
+    status: 'ACTIVE',
+    ordersCount: 1,
+    totalSpent: 680000,
+    joinedAt: '2026-11-02T13:25:00+07:00',
+  },
+  {
+    id: 'cus-09',
+    name: 'Ngô Đức Thịnh',
+    email: 'ducthinh.ngo@fpt.edu.vn',
+    phone: '0966334455',
+    address: 'Lô E2a-7, Khu Công Nghệ Cao, TP. Thủ Đức',
+    tier: 'GOLD',
+    status: 'ACTIVE',
+    ordersCount: 3,
+    totalSpent: 2680000,
+    joinedAt: '2026-10-19T09:15:00+07:00',
+  },
+  {
+    id: 'cus-10',
+    name: 'Lý Mỹ Linh',
+    email: 'mylinh.design@icloud.com',
+    phone: '0902556677',
+    address: '54 Pasteur, Q. Hải Châu, Đà Nẵng',
+    tier: 'MEMBER',
+    status: 'LOCKED',
+    ordersCount: 1,
+    totalSpent: 420000,
+    joinedAt: '2026-11-06T17:40:00+07:00',
+  },
+  {
+    id: 'cus-11',
+    name: 'Trương Tấn Tài',
+    email: 'tantai.truong@gmail.com',
+    phone: '0945998877',
+    address: '15 Trần Phú, TP. Nha Trang, Khánh Hòa',
+    tier: 'MEMBER',
+    status: 'ACTIVE',
+    ordersCount: 2,
+    totalSpent: 1180000,
+    joinedAt: '2026-11-10T11:05:00+07:00',
+  },
+  {
+    id: 'cus-12',
+    name: 'Đỗ Hải Yến',
+    email: 'haiyen.do@agency.vn',
+    phone: '0914667788',
+    address: '72 Bà Triệu, Q. Hai Bà Trưng, Hà Nội',
+    tier: 'ROASTER_VIP',
+    status: 'ACTIVE',
+    ordersCount: 5,
+    totalSpent: 4920000,
+    joinedAt: '2026-08-29T15:50:00+07:00',
+  },
+];
+
+const computeTierFromSpend = (
+  totalSpent: number,
+  currentTier: CustomerMember['tier'] = 'MEMBER'
+): CustomerMember['tier'] => {
+  if (totalSpent >= 4500000) return 'ROASTER_VIP';
+  if (totalSpent >= 2000000) return currentTier === 'ROASTER_VIP' ? 'ROASTER_VIP' : 'GOLD';
+  return currentTier;
+};
+
+const extractBackendApiError = (
+  err: unknown
+): { isBackendError: boolean; message?: string; errorCode?: string } => {
+  if (!axios.isAxiosError(err) || !err.response?.data) {
+    return { isBackendError: false };
+  }
+  const body = err.response.data as {
+    success?: boolean;
+    errorCode?: string;
+    code?: string;
+    message?: string;
+  };
+  if (body.success === false && (body.errorCode || body.code)) {
+    return {
+      isBackendError: true,
+      message: body.message,
+      errorCode: body.errorCode || body.code,
+    };
+  }
+  return { isBackendError: false };
+};
+
 const loadFromStorage = <T,>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key);
@@ -272,10 +484,11 @@ interface RoastRushContextValue {
   setIsMiniCartOpen: (open: boolean) => void;
   // Auth & Profile
   currentUser: UserProfile | null;
-  loginUser: (email: string, password: string, asAdmin?: boolean) => void;
-  registerUser: (fullName: string, email: string, phone: string, password: string) => void;
-  updateUserProfile: (updates: Partial<UserProfile>) => void;
+  loginUser: (email: string, password: string, asAdmin?: boolean) => Promise<void>;
+  registerUser: (fullName: string, email: string, phone: string, password: string) => Promise<void>;
+  updateUserProfile: (updates: Partial<UserProfile>) => Promise<void>;
   logoutUser: () => void;
+  refreshCustomersFromBackend: () => Promise<void>;
   // Products & Flash Sale
   campaign: FlashSaleCampaign;
   products: Product[];
@@ -318,6 +531,22 @@ interface RoastRushContextValue {
   currentOrder: Order | null;
   orderHistory: Order[];
   paymentTransactions: PaymentTransaction[];
+  customers: CustomerMember[];
+  createCustomerMember: (input: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    tier?: CustomerMember['tier'];
+  }) => Promise<void>;
+  updateCustomerTierAndStatus: (
+    customerId: string,
+    tier: CustomerMember['tier'],
+    status: CustomerMember['status']
+  ) => Promise<void>;
+  systemSettings: SystemSettingsConfig;
+  updateSystemSettings: (updates: Partial<SystemSettingsConfig>) => void;
+  resetAdminDemoData: () => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   bulkUpdateOrderStatus: (orderIds: string[], status: OrderStatus) => void;
   cancelOrderByCustomer: (orderId: string) => void;
@@ -333,8 +562,9 @@ interface RoastRushContextValue {
     recipientName: string;
     recipientPhone: string;
     streetAddress: string;
+    province?: string;
     deliveryNote?: string;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 const PAGE_TO_PATH: Record<ActivePage, string> = {
@@ -489,6 +719,12 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransaction[]>(() =>
     loadFromStorage<PaymentTransaction[]>('roastrush_transactions', INITIAL_DEMO_TRANSACTIONS)
   );
+  const [customers, setCustomers] = useState<CustomerMember[]>(() =>
+    loadFromStorage<CustomerMember[]>('roastrush_customers', INITIAL_CUSTOMERS)
+  );
+  const [systemSettings, setSystemSettings] = useState<SystemSettingsConfig>(() =>
+    loadFromStorage<SystemSettingsConfig>('roastrush_settings', DEFAULT_SYSTEM_SETTINGS)
+  );
   const [activeReservation, setActiveReservation] = useState<StockReservation | null>(() => {
     const saved = loadFromStorage<StockReservation | null>('roastrush_reservation', null);
     if (!saved || saved.status !== ReservationStatus.HOLDING) return null;
@@ -548,6 +784,14 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [paymentTransactions]);
 
   useEffect(() => {
+    localStorage.setItem('roastrush_customers', JSON.stringify(customers));
+  }, [customers]);
+
+  useEffect(() => {
+    localStorage.setItem('roastrush_settings', JSON.stringify(systemSettings));
+  }, [systemSettings]);
+
+  useEffect(() => {
     if (activeReservation) {
       localStorage.setItem('roastrush_reservation', JSON.stringify(activeReservation));
     } else {
@@ -577,9 +821,95 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // ============================================================================
-  // AUTHENTICATION & USER PROFILE
+  // AUTHENTICATION, USER PROFILE & ADMIN CRM SYNC (Backend-first + Offline Fallback)
   // ============================================================================
-  const loginUser = (email: string, _password: string, asAdmin = false) => {
+  const refreshCustomersFromBackend = async () => {
+    const results = await Promise.allSettled([
+      adminApi.getCustomersApi(),
+      adminApi.getProductsApi(),
+      adminApi.getActiveFlashSaleCampaignApi(),
+      adminApi.getVouchersApi(),
+      adminApi.getOrdersListApi(),
+      adminApi.getPaymentTransactionsListApi(),
+      adminApi.getSystemSettingsApi(),
+    ]);
+
+    const [custRes, prodRes, campRes, vouchRes, ordRes, payRes, setRes] = results;
+
+    if (custRes.status === 'fulfilled' && custRes.value.success && Array.isArray(custRes.value.data)) {
+      setCustomers(custRes.value.data);
+    }
+    if (prodRes.status === 'fulfilled' && prodRes.value.success && prodRes.value.data.length > 0) {
+      setProducts(prodRes.value.data);
+    }
+    if (campRes.status === 'fulfilled' && campRes.value.success && campRes.value.data?.items?.length) {
+      setCampaign(campRes.value.data);
+    }
+    if (vouchRes.status === 'fulfilled' && vouchRes.value.success && vouchRes.value.data.length > 0) {
+      setVouchers(
+        vouchRes.value.data.map((v) => ({
+          code: v.code,
+          description: v.description,
+          discountType: v.discountType,
+          value: v.discountValue,
+          minOrderVnd: v.minOrderVnd,
+        }))
+      );
+    }
+    if (ordRes.status === 'fulfilled' && ordRes.value.success && ordRes.value.data.length > 0) {
+      setOrderHistory(ordRes.value.data);
+    }
+    if (payRes.status === 'fulfilled' && payRes.value.success && payRes.value.data.length > 0) {
+      setPaymentTransactions(payRes.value.data);
+    }
+    if (setRes.status === 'fulfilled' && setRes.value.success && setRes.value.data) {
+      setSystemSettings(setRes.value.data);
+    }
+  };
+
+  useEffect(() => {
+    void refreshCustomersFromBackend();
+
+    const token = localStorage.getItem('roastrush_access_token');
+    if (token && !token.startsWith('mock-jwt-')) {
+      authApi
+        .getMeApi()
+        .then((res) => {
+          if (res.success && res.data) {
+            setCurrentUser(res.data);
+          }
+        })
+        .catch((err) => {
+          const apiErr = extractBackendApiError(err);
+          if (apiErr.isBackendError) {
+            localStorage.removeItem('roastrush_access_token');
+            setCurrentUser(null);
+          }
+        });
+    }
+  }, []);
+
+  const loginUser = async (email: string, password: string, asAdmin = false) => {
+    try {
+      const res = await authApi.loginApi({ email: email.trim(), password });
+      if (res.success && res.data) {
+        const { accessToken, user } = res.data;
+        localStorage.setItem('roastrush_access_token', accessToken);
+        setCurrentUser(user);
+        showToast('success', `Xin chào ${user.fullName}! Đăng nhập thành công.`);
+        void refreshCustomersFromBackend();
+        setActivePage(asAdmin || user.role === 'ADMIN' ? 'ADMIN_DASHBOARD' : 'HOME');
+        return;
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('error', apiErr.message || 'Email hoặc mật khẩu không chính xác.');
+        return;
+      }
+    }
+
+    // Offline / Simulation fallback when auth-service is not running
     const isAdminAccount = asAdmin || email.toLowerCase().includes('admin');
     const user: UserProfile = {
       id: `usr-${Date.now()}`,
@@ -592,29 +922,221 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
     setCurrentUser(user);
     localStorage.setItem('roastrush_access_token', `mock-jwt-${Date.now()}`);
-    showToast('success', `Xin chào ${user.fullName}! Đăng nhập thành công.`);
+    showToast('success', `Xin chào ${user.fullName}! Đăng nhập thành công (Simulation).`);
     setActivePage(isAdminAccount ? 'ADMIN_DASHBOARD' : 'HOME');
   };
 
-  const registerUser = (fullName: string, email: string, phone: string, _password: string) => {
+  const registerUser = async (
+    fullName: string,
+    email: string,
+    phone: string,
+    password: string
+  ) => {
+    try {
+      const res = await authApi.registerApi({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        password,
+      });
+      if (res.success && res.data) {
+        const { accessToken, user } = res.data;
+        localStorage.setItem('roastrush_access_token', accessToken);
+        setCurrentUser(user);
+        await refreshCustomersFromBackend();
+        showToast('success', `Đăng ký tài khoản thành công! Chào mừng ${user.fullName}.`);
+        setActivePage('HOME');
+        return;
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('error', apiErr.message || 'Không thể đăng ký tài khoản. Vui lòng thử lại.');
+        return;
+      }
+    }
+
+    // Offline / Simulation fallback when auth-service is not running
+    const newId = `usr-${Date.now()}`;
+    const defaultAddr = '68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh';
     const user: UserProfile = {
-      id: `usr-${Date.now()}`,
+      id: newId,
       fullName,
       email,
       phone,
-      defaultAddress: '68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+      defaultAddress: defaultAddr,
       role: 'CUSTOMER',
       memberTier: 'MEMBER',
     };
     setCurrentUser(user);
+    setCustomers((prev) => {
+      const exists = prev.some((c) => c.email.toLowerCase() === email.toLowerCase());
+      if (exists) return prev;
+      return [
+        {
+          id: newId,
+          name: fullName,
+          email,
+          phone,
+          address: defaultAddr,
+          tier: 'MEMBER',
+          status: 'ACTIVE',
+          ordersCount: 0,
+          totalSpent: 0,
+          joinedAt: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+    });
     localStorage.setItem('roastrush_access_token', `mock-jwt-${Date.now()}`);
     showToast('success', `Đăng ký tài khoản thành công! Chào mừng ${fullName}.`);
     setActivePage('HOME');
   };
 
-  const updateUserProfile = (updates: Partial<UserProfile>) => {
-    setCurrentUser((prev) => (prev ? { ...prev, ...updates } : null));
+  const updateUserProfile = async (updates: Partial<UserProfile>) => {
+    if (!currentUser) return;
+    const merged: UserProfile = { ...currentUser, ...updates };
+    const token = localStorage.getItem('roastrush_access_token');
+
+    if (token && !token.startsWith('mock-jwt-')) {
+      try {
+        const res = await authApi.updateProfileApi({
+          fullName: merged.fullName,
+          phone: merged.phone,
+          defaultAddress: merged.defaultAddress,
+        });
+        if (res.success && res.data) {
+          setCurrentUser(res.data);
+          void refreshCustomersFromBackend();
+          showToast('success', 'Đã lưu thông tin hồ sơ tài khoản!');
+          return;
+        }
+      } catch (err) {
+        const apiErr = extractBackendApiError(err);
+        if (apiErr.isBackendError) {
+          showToast('error', apiErr.message || 'Không thể cập nhật hồ sơ.');
+          return;
+        }
+      }
+    }
+
+    setCurrentUser(merged);
+    setCustomers((custs) =>
+      custs.map((c) =>
+        c.email.toLowerCase() === merged.email.toLowerCase()
+          ? {
+              ...c,
+              name: merged.fullName,
+              phone: merged.phone,
+              address: merged.defaultAddress,
+            }
+          : c
+      )
+    );
     showToast('success', 'Đã lưu thông tin hồ sơ tài khoản!');
+  };
+
+  const createCustomerMember = async (input: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    tier?: CustomerMember['tier'];
+  }) => {
+    const emailNormalized = input.email.trim().toLowerCase();
+    if (!input.name.trim() || !emailNormalized) return;
+
+    try {
+      const res = await adminApi.createCustomerApi({
+        name: input.name.trim(),
+        email: emailNormalized,
+        phone: input.phone.trim() || '0900000000',
+        address: input.address.trim() || 'TP. Hồ Chí Minh',
+        tier: input.tier || 'MEMBER',
+      });
+      if (res.success && res.data) {
+        setCustomers((prev) => [res.data, ...prev.filter((c) => c.id !== res.data.id)]);
+        showToast('success', `Đã thêm hội viên "${res.data.name}" vào hệ thống!`);
+        return;
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('warn', apiErr.message || `Email ${emailNormalized} đã tồn tại trong hệ thống.`);
+        return;
+      }
+    }
+
+    setCustomers((prev) => {
+      const exists = prev.some((c) => c.email.toLowerCase() === emailNormalized);
+      if (exists) {
+        showToast('warn', `Email ${emailNormalized} đã tồn tại trong hệ thống.`);
+        return prev;
+      }
+      showToast('success', `Đã thêm hội viên "${input.name.trim()}" vào danh sách!`);
+      return [
+        {
+          id: `cus-${Date.now()}`,
+          name: input.name.trim(),
+          email: emailNormalized,
+          phone: input.phone.trim() || '0900000000',
+          address: input.address.trim() || 'TP. Hồ Chí Minh',
+          tier: input.tier || 'MEMBER',
+          status: 'ACTIVE',
+          ordersCount: 0,
+          totalSpent: 0,
+          joinedAt: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+    });
+  };
+
+  const updateCustomerTierAndStatus = async (
+    customerId: string,
+    tier: CustomerMember['tier'],
+    status: CustomerMember['status']
+  ) => {
+    try {
+      const res = await adminApi.updateCustomerTierStatusApi(customerId, tier, status);
+      if (res.success && res.data) {
+        setCustomers((prev) => prev.map((c) => (c.id === customerId ? res.data : c)));
+        showToast('success', 'Đã cập nhật hạng thẻ & trạng thái hội viên!');
+        return;
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('error', apiErr.message || 'Không thể cập nhật hội viên.');
+        return;
+      }
+    }
+
+    setCustomers((prev) =>
+      prev.map((c) => (c.id === customerId ? { ...c, tier, status } : c))
+    );
+    showToast('success', 'Đã cập nhật hạng thẻ & trạng thái hội viên!');
+  };
+
+  const updateSystemSettings = (updates: Partial<SystemSettingsConfig>) => {
+    setSystemSettings((prev) => {
+      const next = { ...prev, ...updates };
+      void adminApi.updateSystemSettingsApi(next).catch(() => {});
+      return next;
+    });
+    showToast('success', 'Đã lưu cấu hình vận hành hệ thống!');
+  };
+
+  const resetAdminDemoData = () => {
+    setProducts(SPECIALTY_PRODUCTS);
+    setCampaign(INITIAL_FLASH_SALE_CAMPAIGN);
+    setOrderHistory(INITIAL_DEMO_ORDERS);
+    setPaymentTransactions(INITIAL_DEMO_TRANSACTIONS);
+    setVouchers(AVAILABLE_VOUCHERS);
+    setCustomers(INITIAL_CUSTOMERS);
+    setSystemSettings(DEFAULT_SYSTEM_SETTINGS);
+    setUserFlashSaleQuota({});
+    showToast('success', 'Đã khôi phục toàn bộ dữ liệu mẫu về trạng thái mặc định!');
   };
 
   const logoutUser = () => {
@@ -659,13 +1181,15 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateProductStock = (productId: string, newAvailableStock: number) => {
+    const nextStock = Math.max(0, newAvailableStock);
+    void adminApi.updateSkuInventoryApi(productId, nextStock).catch(() => {});
     setProducts((prev) =>
       prev.map((p) =>
         p.id === productId
           ? {
               ...p,
               skus: p.skus.map((s, idx) =>
-                idx === 0 ? { ...s, availableStock: Math.max(0, newAvailableStock), version: s.version + 1 } : s
+                idx === 0 ? { ...s, availableStock: nextStock, version: s.version + 1 } : s
               ),
             }
           : p
@@ -675,6 +1199,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateProductPriceAndStatus = (productId: string, newPriceVnd: number, active: boolean) => {
+    const safePrice = Math.max(10000, newPriceVnd);
+    void adminApi.updateProductApi(productId, { basePriceVnd: safePrice, active }).catch(() => {});
     setProducts((prev) =>
       prev.map((p) =>
         p.id === productId
@@ -682,7 +1208,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...p,
               active,
               skus: p.skus.map((s, idx) =>
-                idx === 0 ? { ...s, basePriceVnd: Math.max(10000, newPriceVnd), version: s.version + 1 } : s
+                idx === 0 ? { ...s, basePriceVnd: safePrice, version: s.version + 1 } : s
               ),
             }
           : p
@@ -696,6 +1222,24 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     updates: Partial<Product>,
     skuUpdates?: { basePriceVnd?: number; availableStock?: number }
   ) => {
+    void adminApi
+      .updateProductApi(productId, {
+        name: updates.name,
+        originCountry: updates.coffeeMetadata?.originCountry,
+        region: updates.coffeeMetadata?.region,
+        varietal: updates.coffeeMetadata?.varietal,
+        altitudeMasl: updates.coffeeMetadata?.altitudeMasl,
+        cuppingScore: updates.coffeeMetadata?.cuppingScore,
+        roastLevel: updates.coffeeMetadata?.roastLevel,
+        processMethod: updates.coffeeMetadata?.processMethod,
+        basePriceVnd: skuUpdates?.basePriceVnd,
+        availableStock: skuUpdates?.availableStock,
+        active: updates.active,
+        shortDescription: updates.shortDescription,
+        tastingNotes: updates.coffeeMetadata?.tastingNotes,
+      })
+      .catch(() => {});
+
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id !== productId) return p;
@@ -731,8 +1275,35 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const createNewProduct = (input: NewProductInput) => {
-    const id = `prod-${Date.now()}`;
     const skuCode = `RR-${input.originCountry.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    void adminApi
+      .createProductApi({
+        name: input.name,
+        originCountry: input.originCountry,
+        region: input.region,
+        varietal: input.varietal,
+        altitudeMasl: input.altitudeMasl,
+        cuppingScore: input.cuppingScore,
+        basePriceVnd: input.basePriceVnd,
+        availableStock: input.availableStock,
+        shortDescription: input.shortDescription,
+        thumbnailUrl: input.thumbnailUrl,
+        tastingNotes: input.tastingNotes,
+        skuCode,
+      })
+      .then((res) => {
+        if (res.success && res.data) {
+          setProducts((prev) => [
+            res.data,
+            ...prev.filter(
+              (p) => p.skus[0]?.skuCode !== res.data.skus[0]?.skuCode && p.id !== res.data.id
+            ),
+          ]);
+        }
+      })
+      .catch(() => {});
+
+    const id = `prod-${Date.now()}`;
     const newProd: Product = {
       id,
       slug: input.name.toLowerCase().replace(/\s+/g, '-'),
@@ -777,13 +1348,15 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateFlashSaleStock = (flashSaleItemId: string, newRemainingStock: number) => {
+    const safeStock = Math.max(0, newRemainingStock);
+    void adminApi.updateFlashSaleItemApi(flashSaleItemId, { remainingStock: safeStock }).catch(() => {});
     setCampaign((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === flashSaleItemId
           ? {
               ...item,
-              remainingStock: Math.max(0, Math.min(item.totalAllocatedStock, newRemainingStock)),
+              remainingStock: Math.min(item.totalAllocatedStock, safeStock),
             }
           : item
       ),
@@ -796,14 +1369,19 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     salePriceVnd: number,
     maxPerCustomer: number
   ) => {
+    const safePrice = Math.max(10000, salePriceVnd);
+    const safeMax = Math.max(1, maxPerCustomer);
+    void adminApi
+      .updateFlashSaleItemApi(flashSaleItemId, { salePriceVnd: safePrice, maxPerCustomer: safeMax })
+      .catch(() => {});
     setCampaign((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === flashSaleItemId
           ? {
               ...item,
-              salePriceVnd: Math.max(10000, salePriceVnd),
-              maxPerCustomer: Math.max(1, maxPerCustomer),
+              salePriceVnd: safePrice,
+              maxPerCustomer: safeMax,
             }
           : item
       ),
@@ -815,6 +1393,24 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const prod = products.find((p) => p.id === input.productId);
     if (!prod) return;
     const sku = prod.skus[0];
+    const safeSalePrice = Math.min(sku.basePriceVnd - 10000, Math.max(10000, input.salePriceVnd));
+    const safeStock = Math.max(1, input.totalAllocatedStock);
+    const safeMax = Math.max(1, input.maxPerCustomer);
+
+    void adminApi
+      .addFlashSaleItemApi(campaign.id, {
+        productId: prod.id,
+        salePriceVnd: safeSalePrice,
+        totalAllocatedStock: safeStock,
+        maxPerCustomer: safeMax,
+      })
+      .then(() => adminApi.getActiveFlashSaleCampaignApi())
+      .then((res) => {
+        if (res.success && res.data?.items?.length) {
+          setCampaign(res.data);
+        }
+      })
+      .catch(() => {});
 
     const newItem: FlashSaleItem = {
       id: `fs-item-${Date.now()}`,
@@ -824,10 +1420,10 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       skuCode: sku.skuCode,
       thumbnailUrl: prod.thumbnailUrl,
       originalPriceVnd: sku.basePriceVnd,
-      salePriceVnd: Math.min(sku.basePriceVnd - 10000, Math.max(10000, input.salePriceVnd)),
-      totalAllocatedStock: Math.max(1, input.totalAllocatedStock),
-      remainingStock: Math.max(1, input.totalAllocatedStock),
-      maxPerCustomer: Math.max(1, input.maxPerCustomer),
+      salePriceVnd: safeSalePrice,
+      totalAllocatedStock: safeStock,
+      remainingStock: safeStock,
+      maxPerCustomer: safeMax,
     };
 
     setCampaign((prev) => ({
@@ -838,6 +1434,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const warmupFlashSaleRedis = () => {
+    void adminApi.warmupFlashSaleRedisApi(campaign.id).catch(() => {});
     setCampaign((prev) => ({
       ...prev,
       items: prev.items.map((item) => ({
@@ -850,6 +1447,10 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateOrderStatus = (orderId: string, status: OrderStatus) => {
+    const target = orderHistory.find((o) => o.id === orderId);
+    if (target) {
+      void adminApi.updateOrderStatusApi(target.orderCode, status).catch(() => {});
+    }
     setOrderHistory((prev) => prev.map((ord) => (ord.id === orderId ? { ...ord, status } : ord)));
     showToast('success', `Đã chuyển trạng thái đơn hàng sang ${status}.`);
   };
@@ -857,6 +1458,10 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const bulkUpdateOrderStatus = (orderIds: string[], status: OrderStatus) => {
     if (orderIds.length === 0) return;
     const idSet = new Set(orderIds);
+    const codes = orderHistory.filter((o) => idSet.has(o.id)).map((o) => o.orderCode);
+    if (codes.length > 0) {
+      void adminApi.bulkUpdateOrderStatusApi(codes, status).catch(() => {});
+    }
     setOrderHistory((prev) =>
       prev.map((ord) => (idSet.has(ord.id) ? { ...ord, status } : ord))
     );
@@ -866,6 +1471,15 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const createVoucher = (v: VoucherInfo) => {
     const normalizedCode = v.code.trim().toUpperCase();
     if (!normalizedCode) return;
+    void adminApi
+      .createVoucherApi({
+        code: normalizedCode,
+        description: v.description,
+        discountType: v.discountType,
+        discountValue: v.value,
+        minOrderVnd: v.minOrderVnd,
+      })
+      .catch(() => {});
     setVouchers((prev) => {
       const filtered = prev.filter((item) => item.code !== normalizedCode);
       return [{ ...v, code: normalizedCode }, ...filtered];
@@ -874,6 +1488,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const deleteVoucher = (code: string) => {
+    void adminApi.deleteVoucherApi(code).catch(() => {});
     setVouchers((prev) => prev.filter((v) => v.code !== code));
     if (appliedVoucher?.code === code) {
       setAppliedVoucher(null);
@@ -882,6 +1497,10 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const cancelOrderByCustomer = (orderId: string) => {
+    const target = orderHistory.find((o) => o.id === orderId);
+    if (target) {
+      void adminApi.cancelOrderApi(target.orderCode).catch(() => {});
+    }
     setOrderHistory((prev) =>
       prev.map((ord) => (ord.id === orderId ? { ...ord, status: OrderStatus.CANCELLED } : ord))
     );
@@ -957,8 +1576,9 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     a.grindOption === b.grindOption &&
     a.weightGrams === b.weightGrams;
 
-  const rushFlashSaleItem = (item: FlashSaleItem) => {
+  const rushFlashSaleItem = async (item: FlashSaleItem) => {
     const boughtCount = userFlashSaleQuota[item.id] || 0;
+    const actorUserId = currentUser?.id || 'guest';
 
     if (boughtCount + 1 > item.maxPerCustomer) {
       showToast('warn', `Sản phẩm ưu đãi này giới hạn tối đa ${item.maxPerCustomer} túi mỗi khách hàng.`);
@@ -970,10 +1590,57 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
+    let backendRemaining: number | undefined;
+    let backendOrderCode: string | undefined;
+    let backendReservationId: string | undefined;
+    let backendExpiresAt: string | undefined;
+
+    try {
+      const reserveRes = await adminApi.reserveFlashSaleApi({
+        flashSaleItemId: item.id,
+        userId: actorUserId,
+        quantity: 1,
+      });
+      if (reserveRes.success && reserveRes.data) {
+        backendRemaining = reserveRes.data.remainingStock;
+      }
+
+      const orderRes = await adminApi.createOrderReservationApi({
+        userId: actorUserId,
+        skuId: item.skuId,
+        flashSaleItemId: item.id,
+        productName: item.productName,
+        skuCode: item.skuCode,
+        quantity: 1,
+        recipientName: currentUser?.fullName || 'Khách hàng RoastRush',
+        recipientPhone: currentUser?.phone || '0908123456',
+        streetAddress: currentUser?.defaultAddress || '68 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+        totalPayableVnd: item.salePriceVnd,
+        ttlMinutes: systemSettings.reservationTtlMinutes || 15,
+      });
+      if (orderRes.success && orderRes.data) {
+        backendOrderCode = orderRes.data.orderCode;
+        backendReservationId = orderRes.data.reservationId;
+        backendExpiresAt = orderRes.data.expiresAt;
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('error', apiErr.message || 'Không thể giữ suất Flash Sale lúc này.');
+        return;
+      }
+    }
+
     setCampaign((prev) => ({
       ...prev,
       items: prev.items.map((x) =>
-        x.id === item.id ? { ...x, remainingStock: x.remainingStock - 1 } : x
+        x.id === item.id
+          ? {
+              ...x,
+              remainingStock:
+                backendRemaining !== undefined ? backendRemaining : Math.max(0, x.remainingStock - 1),
+            }
+          : x
       ),
     }));
 
@@ -1014,16 +1681,19 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return [...prev, newLine];
     });
 
+    const ttlMinutes = systemSettings.reservationTtlMinutes || 15;
     const now = new Date();
-    const expires = new Date(now.getTime() + 15 * 60 * 1000);
-    const orderCode = `RR${String(now.getMonth() + 1).padStart(2, '0')}${String(
-      now.getDate()
-    ).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const expires = backendExpiresAt ? new Date(backendExpiresAt) : new Date(now.getTime() + ttlMinutes * 60 * 1000);
+    const orderCode =
+      backendOrderCode ||
+      `RR${String(now.getMonth() + 1).padStart(2, '0')}${String(
+        now.getDate()
+      ).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const reservation: StockReservation = {
-      reservationId: `res-${Date.now()}`,
+      reservationId: backendReservationId || `res-${Date.now()}`,
       orderCode,
-      userId: currentUser?.id || 'guest',
+      userId: actorUserId,
       skuId: item.skuId,
       flashSaleItemId: item.id,
       quantity: 1,
@@ -1031,7 +1701,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       lockedPriceVnd: item.salePriceVnd,
       reservedAt: now.toISOString(),
       expiresAt: expires.toISOString(),
-      remainingSeconds: 15 * 60,
+      remainingSeconds: Math.max(1, Math.floor((expires.getTime() - now.getTime()) / 1000)),
     };
 
     setActiveReservation(reservation);
@@ -1040,7 +1710,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     showToast(
       'success',
-      `Đã thêm "${item.productName}" vào giỏ! Đơn hàng được giữ giá ưu đãi trong 15 phút.`
+      `Đã thêm "${item.productName}" vào giỏ! Đơn hàng được giữ giá ưu đãi trong ${ttlMinutes} phút.`
     );
   };
 
@@ -1087,6 +1757,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       )}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     if (!activeReservation || activeReservation.status !== ReservationStatus.HOLDING) {
+      const ttlMinutes = systemSettings.reservationTtlMinutes || 15;
       setActiveReservation({
         reservationId: `res-${Date.now()}`,
         orderCode,
@@ -1096,8 +1767,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         status: ReservationStatus.HOLDING,
         lockedPriceVnd: unitPrice,
         reservedAt: now.toISOString(),
-        expiresAt: new Date(now.getTime() + 15 * 60 * 1000).toISOString(),
-        remainingSeconds: 15 * 60,
+        expiresAt: new Date(now.getTime() + ttlMinutes * 60 * 1000).toISOString(),
+        remainingSeconds: ttlMinutes * 60,
       });
     }
 
@@ -1180,9 +1851,21 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const manualReleaseReservation = () => {
-    // Return all Flash Sale items in cart back to campaign stock
+    if (activeReservation?.reservationId && !activeReservation.reservationId.startsWith('res-17')) {
+      void adminApi.forceReleaseReservationApi(activeReservation.reservationId).catch(() => {});
+    }
+
+    // Return all Flash Sale items in cart back to campaign stock + backend Redis
+    const actorUserId = currentUser?.id || 'guest';
     cartItems.forEach((c) => {
       if (c.isFlashSaleApplied && c.flashSaleItemId) {
+        void adminApi
+          .releaseFlashSaleApi({
+            flashSaleItemId: c.flashSaleItemId,
+            userId: actorUserId,
+            quantity: c.quantity,
+          })
+          .catch(() => {});
         setCampaign((prev) => ({
           ...prev,
           items: prev.items.map((item) =>
@@ -1249,10 +1932,11 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('warn', 'Đã gỡ mã giảm giá.');
   };
 
-  const processIdempotentPayment = (customShipping?: {
+  const processIdempotentPayment = async (customShipping?: {
     recipientName: string;
     recipientPhone: string;
     streetAddress: string;
+    province?: string;
     deliveryNote?: string;
   }) => {
     if (cartItems.length === 0) {
@@ -1270,15 +1954,102 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    const shippingFee = cartSubtotal >= 500000 ? 0 : 30000;
+    const shippingFee =
+      cartSubtotal >= systemSettings.freeShippingThresholdVnd ? 0 : 30000;
     const totalAmount = Math.max(0, cartSubtotal + shippingFee - voucherDiscountAmount);
     const now = new Date();
-    const orderCode =
+    let orderCode =
       activeReservation?.orderCode ||
       `RR${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(
         2,
         '0'
       )}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const buyerName = customShipping?.recipientName || currentUser?.fullName || 'Khách hàng RoastRush';
+    const buyerPhone = customShipping?.recipientPhone || currentUser?.phone || '0908123456';
+    const buyerStreet =
+      customShipping?.streetAddress ||
+      currentUser?.defaultAddress ||
+      '68 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh';
+    const buyerProvince = customShipping?.province || 'TP. Hồ Chí Minh';
+
+    // Try end-to-end Backend flow: order-service -> payment-service (/initiate -> /webhook)
+    try {
+      const orderRes = await adminApi.createOrderReservationApi({
+        userId: currentUser?.id || 'guest',
+        skuId: cartItems[0].skuId,
+        flashSaleItemId: cartItems.find((i) => i.flashSaleItemId)?.flashSaleItemId,
+        productName: cartItems[0].productName,
+        skuCode: cartItems[0].skuCode,
+        quantity: cartItems[0].quantity,
+        recipientName: buyerName,
+        recipientPhone: buyerPhone,
+        streetAddress: buyerStreet,
+        province: buyerProvince,
+        deliveryNote: customShipping?.deliveryNote,
+        subtotalAmountVnd: cartSubtotal,
+        shippingFeeVnd: shippingFee,
+        discountAmountVnd: voucherDiscountAmount,
+        totalPayableVnd: totalAmount,
+        ttlMinutes: systemSettings.reservationTtlMinutes || 15,
+        items: cartItems.map((c) => ({
+          skuId: c.skuId,
+          productName: c.productName,
+          skuCode: c.skuCode,
+          weightGrams: c.weightGrams,
+          grindOption: c.grindOption,
+          quantity: c.quantity,
+          unitPriceVnd: c.unitPriceVnd,
+          subtotalVnd: c.subtotalVnd,
+          flashSaleItemId: c.flashSaleItemId,
+        })),
+      });
+      if (orderRes.success && orderRes.data?.orderCode) {
+        orderCode = orderRes.data.orderCode;
+      }
+
+      const initRes = await adminApi.initiatePaymentApi({
+        orderCode,
+        provider: selectedProvider,
+        amountVnd: totalAmount,
+        idempotencyKey: currentIdempotencyKey,
+        userId: currentUser?.id,
+      });
+
+      if (initRes.success && initRes.data) {
+        const webhookRes = await adminApi.submitPaymentWebhookApi({
+          orderCode,
+          transactionRef: initRes.data.transactionRef,
+          providerTransactionNo: `${Math.floor(100000000 + Math.random() * 900000000)}`,
+          provider: selectedProvider,
+          amountVnd: totalAmount,
+          idempotencyKey: initRes.data.idempotencyKey || currentIdempotencyKey,
+          signature: initRes.data.signature,
+          userId: currentUser?.id,
+        });
+
+        if (webhookRes.success) {
+          await refreshCustomersFromBackend();
+          setProcessedIdempotencyKeys((prev) => new Set(prev).add(currentIdempotencyKey));
+          setActiveReservation(null);
+          setCartItems([]);
+          setAppliedVoucher(null);
+          setCurrentIdempotencyKey(generateIdempotencyKey());
+          showToast(
+            'success',
+            `Đặt hàng & Thanh toán qua ${selectedProvider} thành công (${formatVnd(totalAmount)})!`
+          );
+          setActivePage('ORDERS');
+          return;
+        }
+      }
+    } catch (err) {
+      const apiErr = extractBackendApiError(err);
+      if (apiErr.isBackendError) {
+        showToast('error', apiErr.message || 'Thanh toán bị từ chối bởi hệ thống.');
+        return;
+      }
+    }
 
     const newOrder: Order = {
       id: `ord-${Date.now()}`,
@@ -1299,15 +2070,12 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         flashSaleItemId: c.flashSaleItemId,
       })),
       shippingAddress: {
-        recipientName: customShipping?.recipientName || currentUser?.fullName || 'Khách hàng RoastRush',
-        recipientPhone: customShipping?.recipientPhone || currentUser?.phone || '0908123456',
-        province: 'TP. Hồ Chí Minh',
-        district: 'Quận 1',
-        ward: 'Phường Bến Nghé',
-        streetAddress:
-          customShipping?.streetAddress ||
-          currentUser?.defaultAddress ||
-          '68 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+        recipientName: buyerName,
+        recipientPhone: buyerPhone,
+        province: buyerProvince,
+        district: '',
+        ward: '',
+        streetAddress: buyerStreet,
         deliveryNote: customShipping?.deliveryNote,
       },
       subtotalAmountVnd: cartSubtotal,
@@ -1337,6 +2105,43 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setProcessedIdempotencyKeys((prev) => new Set(prev).add(currentIdempotencyKey));
     setPaymentTransactions((prev) => [newTx, ...prev]);
     setOrderHistory((prev) => [newOrder, ...prev]);
+
+    // Sync customer spending, order count & auto-upgrade loyalty tier
+    const buyerEmail = currentUser?.email || `${buyerPhone}@guest.roastrush.vn`;
+    setCustomers((prev) => {
+      const idx = prev.findIndex(
+        (c) =>
+          c.email.toLowerCase() === buyerEmail.toLowerCase() || c.phone === buyerPhone
+      );
+      if (idx >= 0) {
+        return prev.map((c, i) => {
+          if (i !== idx) return c;
+          const nextSpent = c.totalSpent + totalAmount;
+          return {
+            ...c,
+            ordersCount: c.ordersCount + 1,
+            totalSpent: nextSpent,
+            tier: computeTierFromSpend(nextSpent, c.tier),
+          };
+        });
+      }
+      return [
+        {
+          id: `cus-${Date.now()}`,
+          name: buyerName,
+          email: buyerEmail,
+          phone: buyerPhone,
+          address: newOrder.shippingAddress.streetAddress,
+          tier: computeTierFromSpend(totalAmount, 'MEMBER'),
+          status: 'ACTIVE',
+          ordersCount: 1,
+          totalSpent: totalAmount,
+          joinedAt: now.toISOString(),
+        },
+        ...prev,
+      ];
+    });
+
     setCurrentOrder(newOrder);
     setActiveReservation(null);
     setCartItems([]);
@@ -1370,6 +2175,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         registerUser,
         updateUserProfile,
         logoutUser,
+        refreshCustomersFromBackend,
         campaign,
         products,
         selectedGrind,
@@ -1401,6 +2207,12 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         currentOrder,
         orderHistory,
         paymentTransactions,
+        customers,
+        createCustomerMember,
+        updateCustomerTierAndStatus,
+        systemSettings,
+        updateSystemSettings,
+        resetAdminDemoData,
         updateOrderStatus,
         bulkUpdateOrderStatus,
         cancelOrderByCustomer,

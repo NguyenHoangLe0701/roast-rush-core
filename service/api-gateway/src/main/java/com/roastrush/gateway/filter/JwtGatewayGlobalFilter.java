@@ -1,0 +1,95 @@
+package com.roastrush.gateway.filter;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Validates incoming Bearer JWT tokens at the Gateway edge and forwards
+ * X-User-Id, X-User-Email, and X-User-Role headers to downstream microservices.
+ */
+@Slf4j
+@Component
+public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
+
+    @Value("${app.jwt.secret}")
+    private String jwtSecret;
+
+    @Value("${app.gateway.enforce-admin-rbac:false}")
+    private boolean enforceAdminRbac;
+
+    private SecretKey signingKey;
+
+    @PostConstruct
+    void init() {
+        this.signingKey = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String path = exchange.getRequest().getURI().getPath();
+        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+
+        String userId = null;
+        String email = null;
+        String role = null;
+
+        if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            try {
+                Claims claims = Jwts.parser()
+                        .verifyWith(signingKey)
+                        .build()
+                        .parseSignedClaims(token)
+                        .getPayload();
+                userId = claims.getSubject();
+                email = claims.get("email", String.class);
+                role = claims.get("role", String.class);
+            } catch (JwtException | IllegalArgumentException ex) {
+                log.debug("Invalid JWT at gateway for path {}: {}", path, ex.getMessage());
+            }
+        }
+
+        if (enforceAdminRbac && path.startsWith("/api/v1/admin/") && !"ADMIN".equals(role)) {
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
+
+        if (userId != null && email != null && role != null) {
+            final String fUserId = userId;
+            final String fEmail = email;
+            final String fRole = role;
+            ServerHttpRequest mutated = exchange.getRequest().mutate()
+                    .header("X-User-Id", fUserId)
+                    .header("X-User-Email", fEmail)
+                    .header("X-User-Role", fRole)
+                    .build();
+            return chain.filter(exchange.mutate().request(mutated).build());
+        }
+
+        return chain.filter(exchange);
+    }
+
+    @Override
+    public int getOrder() {
+        return -10;
+    }
+}
+

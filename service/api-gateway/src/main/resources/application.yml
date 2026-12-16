@@ -1,0 +1,52 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:5173"
+              - "http://127.0.0.1:5173"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        - id: auth-service-route
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/auth/**,/api/v1/users/**,/api/v1/admin/customers/**,/api/v1/actuator/health
+        - id: product-service-route
+          uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/products/**,/api/v1/flash-sales/**,/api/v1/vouchers/**,/api/v1/admin/products/**,/api/v1/admin/skus/**,/api/v1/admin/flash-sales/**,/api/v1/admin/vouchers/**
+        - id: order-service-route
+          uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/orders/**,/api/v1/reservations/**,/api/v1/admin/orders/**,/api/v1/admin/reservations/**,/api/v1/admin/analytics/**
+        - id: payment-service-route
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/payments/**,/api/v1/admin/payments/**,/api/v1/admin/settings/**
+
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
+  gateway:
+    enforce-admin-rbac: ${GATEWAY_ENFORCE_ADMIN_RBAC:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
