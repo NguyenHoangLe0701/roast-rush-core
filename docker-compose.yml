@@ -134,6 +134,9 @@ services:
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-roastrush_user}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-roastrush_pass_2026}
       APP_JWT_SECRET: ${APP_JWT_SECRET:-roastrush_specialty_coffee_local_jwt_signing_key_2026_secure}
+      APP_JWT_EXPIRATION_MS: ${APP_JWT_EXPIRATION_MS:-900000}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
       app.internal.secret: ${INTERNAL_API_SECRET:-roastrush-local-internal-dev}
     networks:
       - roastrush-net
