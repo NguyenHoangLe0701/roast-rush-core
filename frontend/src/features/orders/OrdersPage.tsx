@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import {
   Award,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Package,
   Printer,
   QrCode,
+  RotateCcw,
   Search,
   Truck,
   X,
@@ -16,6 +18,7 @@ import {
 import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../data/mockData';
 import { Order, OrderStatus } from '../../types/domain.types';
+import { storefrontApi, VnPayReturnResultDto } from '../storefront/api/storefront.api';
 
 const ORDER_STEPS: Array<{ status: OrderStatus; label: string }> = [
   { status: OrderStatus.PAID, label: 'Đã thanh toán' },
@@ -33,27 +36,319 @@ const getStepIndex = (status: OrderStatus): number => {
 };
 
 export const OrdersPage: React.FC = () => {
-  const { currentUser, orderHistory, setActivePage, cancelOrderByCustomer } = useRoastRush();
+  const {
+    currentUser,
+    orderHistory,
+    setActivePage,
+    cancelOrderByCustomer,
+    reorderFromOrder,
+    refreshCustomersFromBackend,
+    showToast,
+  } = useRoastRush();
   const [orderSearch, setOrderSearch] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
+  // Public Order Lookup by orderCode + phone
+  const [showPublicTracker, setShowPublicTracker] = useState(false);
+  const [trackCode, setTrackCode] = useState('');
+  const [trackPhone, setTrackPhone] = useState('');
+  const [isTrackingOrder, setIsTrackingOrder] = useState(false);
+  const [trackedOrder, setTrackedOrder] = useState<Order | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
+
+  // VNPay v2.1.0 Return URL verification banner
+  const [vnpayReturnResult, setVnpayReturnResult] = useState<VnPayReturnResultDto | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('vnp_TxnRef') || !params.has('vnp_SecureHash')) {
+      return;
+    }
+    const verify = async () => {
+      try {
+        const res = await storefrontApi.verifyVnPayReturnApi(window.location.search);
+        if (res.success && res.data) {
+          setVnpayReturnResult(res.data);
+          await refreshCustomersFromBackend();
+          showToast(res.data.success ? 'success' : 'error', res.data.message);
+        }
+      } catch {
+        showToast('error', 'Không thể xác thực kết quả trả về từ cổng VNPay.');
+      } finally {
+        window.history.replaceState({}, '', '/orders');
+      }
+    };
+    void verify();
+  }, []);
+
+  const handlePublicTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackCode.trim() || !trackPhone.trim() || isTrackingOrder) return;
+    setIsTrackingOrder(true);
+    setTrackError(null);
+    try {
+      const res = await storefrontApi.trackPublicOrderApi(trackCode.trim(), trackPhone.trim());
+      if (res.success && res.data) {
+        setTrackedOrder(res.data);
+      } else {
+        setTrackedOrder(null);
+        setTrackError('Không tìm thấy đơn hàng khớp với mã đơn và số điện thoại đã nhập.');
+      }
+    } catch (err) {
+      let msg = 'Không tìm thấy đơn hàng khớp với mã đơn và số điện thoại đã nhập.';
+      if (axios.isAxiosError(err) && err.response?.data?.message) {
+        msg = String(err.response.data.message);
+      }
+      setTrackedOrder(null);
+      setTrackError(msg);
+    } finally {
+      setIsTrackingOrder(false);
+    }
+  };
+
+  const renderOrderCard = (order: Order, isPublicView = false) => {
+    const isCancelled =
+      order.status === OrderStatus.CANCELLED ||
+      order.status === OrderStatus.EXPIRED ||
+      order.status === OrderStatus.REFUNDED;
+    const canCancel =
+      !isPublicView &&
+      (order.status === OrderStatus.PAID || order.status === OrderStatus.PENDING_PAYMENT);
+    const currentStepIdx = getStepIndex(order.status);
+
+    return (
+      <div
+        key={order.id}
+        className="rounded-2xl bg-white border border-stone-200 p-6 space-y-5 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-stone-500">Mã đơn hàng:</span>
+            <span className="font-mono font-bold text-stone-900 text-sm">{order.orderCode}</span>
+            {order.paymentMethod && (
+              <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-extrabold">
+                {order.paymentMethod}
+              </span>
+            )}
+            <span className="text-stone-300">•</span>
+            <span className="text-xs text-stone-500">
+              {new Date(order.createdAt).toLocaleString('vi-VN')}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInvoiceOrder(order)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Hóa đơn &amp; Chứng nhận rang</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => reorderFromOrder(order)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-900 hover:bg-amber-800 text-white text-xs font-bold transition"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Mua lại</span>
+            </button>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                isCancelled
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              {isCancelled ? (
+                <XCircle className="w-3.5 h-3.5" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              )}
+              <span>{order.status}</span>
+            </span>
+
+            {canCancel && (
+              <button
+                type="button"
+                onClick={() => cancelOrderByCustomer(order.id)}
+                className="text-xs px-3 py-1 rounded-full bg-stone-100 hover:bg-rose-50 text-stone-600 hover:text-rose-600 font-semibold transition"
+              >
+                Hủy đơn
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 4-Step Order Tracking Stepper */}
+        {!isCancelled && currentStepIdx >= 0 && (
+          <div className="py-3 px-4 rounded-xl bg-stone-50 border border-stone-200/80">
+            <div className="grid grid-cols-4 gap-2">
+              {ORDER_STEPS.map((step, idx) => {
+                const isDone = idx <= currentStepIdx;
+                const isCurrent = idx === currentStepIdx;
+                return (
+                  <div
+                    key={step.status}
+                    className="flex flex-col items-center text-center space-y-1.5"
+                  >
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition ${
+                        isDone
+                          ? 'bg-amber-800 text-white shadow-sm'
+                          : 'bg-stone-200 text-stone-500'
+                      }`}
+                    >
+                      {idx === 1 ? (
+                        <Flame className="w-3.5 h-3.5" />
+                      ) : idx === 2 ? (
+                        <Truck className="w-3.5 h-3.5" />
+                      ) : (
+                        idx + 1
+                      )}
+                    </div>
+                    <span
+                      className={`text-[11px] leading-tight ${
+                        isCurrent
+                          ? 'font-extrabold text-amber-900'
+                          : isDone
+                          ? 'font-semibold text-stone-800'
+                          : 'text-stone-400'
+                      }`}
+                    >
+                      {step.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="divide-y divide-stone-100">
+          {order.items.map((item) => (
+            <div key={item.id} className="py-3 flex items-center justify-between text-sm">
+              <div>
+                <div className="font-bold text-stone-900">{item.productName}</div>
+                <div className="text-xs text-stone-500">
+                  Túi {item.weightGrams}g • Cỡ xay: {item.grindOption} • Số lượng: x{item.quantity}
+                </div>
+              </div>
+              <div className="font-semibold text-stone-900">{formatVnd(item.subtotalVnd)}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-100">
+          <div className="text-xs text-stone-500">
+            Giao đến: <strong className="text-stone-700">{order.shippingAddress.recipientName}</strong> (
+            {order.shippingAddress.recipientPhone}) — {order.shippingAddress.streetAddress}
+          </div>
+          <div className="text-right">
+            {order.discountAmountVnd > 0 && (
+              <div className="text-xs text-emerald-700 font-semibold">
+                Đã giảm Voucher: -{formatVnd(order.discountAmountVnd)}
+              </div>
+            )}
+            <div className="text-base font-black text-amber-800">
+              Tổng thanh toán: {formatVnd(order.totalPayableVnd)}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const publicLookupPanel = (
+    <div className="rounded-2xl bg-white border border-stone-200 p-6 shadow-sm space-y-4">
+      <div>
+        <h2 className="text-base font-extrabold text-stone-900">
+          Tra cứu đơn hàng nhanh (Mã đơn + Số điện thoại)
+        </h2>
+        <p className="text-xs text-stone-500 mt-0.5">
+          Không cần đăng nhập — nhập chính xác Mã đơn hàng (VD: RR-XXXXXX) và SĐT người nhận để kiểm tra tiến độ
+        </p>
+      </div>
+
+      <form onSubmit={(e) => void handlePublicTrack(e)} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <input
+          type="text"
+          required
+          value={trackCode}
+          onChange={(e) => setTrackCode(e.target.value)}
+          placeholder="Mã đơn hàng (VD: RR-8A2C1B)"
+          className="sm:col-span-5 px-3.5 py-2.5 rounded-xl border border-stone-300 text-xs text-stone-900 uppercase focus:outline-none focus:border-amber-800"
+        />
+        <input
+          type="tel"
+          required
+          value={trackPhone}
+          onChange={(e) => setTrackPhone(e.target.value)}
+          placeholder="Số điện thoại đặt hàng (VD: 0908123456)"
+          className="sm:col-span-5 px-3.5 py-2.5 rounded-xl border border-stone-300 text-xs text-stone-900 focus:outline-none focus:border-amber-800"
+        />
+        <button
+          type="submit"
+          disabled={isTrackingOrder}
+          className="sm:col-span-2 py-2.5 px-4 rounded-xl bg-amber-800 hover:bg-amber-900 disabled:bg-stone-300 text-white text-xs font-bold transition"
+        >
+          {isTrackingOrder ? 'Đang tìm...' : 'Tra cứu'}
+        </button>
+      </form>
+
+      {trackError && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+          {trackError}
+        </div>
+      )}
+
+      {trackedOrder && <div className="pt-2">{renderOrderCard(trackedOrder, true)}</div>}
+    </div>
+  );
+
   if (!currentUser) {
     return (
-      <div className="max-w-xl mx-auto text-center py-16 space-y-4">
-        <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-800 flex items-center justify-center mx-auto">
-          <Package className="w-8 h-8" />
+      <section className="max-w-4xl mx-auto space-y-6">
+        {vnpayReturnResult && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+              vnpayReturnResult.success
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
+          >
+            <span>{vnpayReturnResult.message}</span>
+            <button onClick={() => setVnpayReturnResult(null)} className="font-bold underline">
+              Đóng
+            </button>
+          </div>
+        )}
+
+        {publicLookupPanel}
+
+        <div className="rounded-2xl bg-stone-50 border border-stone-200 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Package className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-stone-900">Bạn có tài khoản thành viên RoastRush?</h2>
+              <p className="text-xs text-stone-500">
+                Đăng nhập để tự động xem toàn bộ lịch sử đơn hàng, sổ địa chỉ và mua lại chỉ với 1 chạm.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setActivePage('LOGIN')}
+            className="px-6 py-2.5 rounded-full bg-stone-900 hover:bg-amber-800 text-white font-bold text-xs transition shrink-0"
+          >
+            Đăng nhập ngay
+          </button>
         </div>
-        <h2 className="text-xl font-bold text-stone-900">Đăng nhập để theo dõi đơn hàng</h2>
-        <p className="text-sm text-stone-500">
-          Vui lòng đăng nhập tài khoản RoastRush của bạn để xem lịch sử đơn hàng và trạng thái vận chuyển.
-        </p>
-        <button
-          onClick={() => setActivePage('LOGIN')}
-          className="px-6 py-2.5 rounded-full bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs transition"
-        >
-          Đăng nhập ngay
-        </button>
-      </div>
+      </section>
     );
   }
 
@@ -67,186 +362,93 @@ export const OrdersPage: React.FC = () => {
 
   if (myOrders.length === 0) {
     return (
-      <div className="max-w-xl mx-auto text-center py-16 space-y-4">
-        <div className="w-16 h-16 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
-          <Package className="w-8 h-8" />
+      <section className="max-w-4xl mx-auto space-y-6">
+        {vnpayReturnResult && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+              vnpayReturnResult.success
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
+          >
+            <span>{vnpayReturnResult.message}</span>
+            <button onClick={() => setVnpayReturnResult(null)} className="font-bold underline">
+              Đóng
+            </button>
+          </div>
+        )}
+
+        {publicLookupPanel}
+
+        <div className="max-w-xl mx-auto text-center py-10 space-y-4">
+          <div className="w-16 h-16 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
+            <Package className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-stone-900">Tài khoản chưa có đơn hàng nào</h2>
+          <p className="text-sm text-stone-500">
+            Các đơn hàng Cà phê Đặc sản bạn đã đặt sẽ được hiển thị chi tiết tại đây.
+          </p>
+          <button
+            onClick={() => setActivePage('HOME')}
+            className="px-5 py-2.5 rounded-full bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs transition"
+          >
+            Tiếp tục mua sắm
+          </button>
         </div>
-        <h2 className="text-xl font-bold text-stone-900">Chưa có đơn hàng nào</h2>
-        <p className="text-sm text-stone-500">
-          Các đơn hàng Cà phê Đặc sản bạn đã đặt sẽ được hiển thị chi tiết tại đây.
-        </p>
-        <button
-          onClick={() => setActivePage('HOME')}
-          className="px-5 py-2.5 rounded-full bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs transition"
-        >
-          Tiếp tục mua sắm
-        </button>
-      </div>
+      </section>
     );
   }
 
   return (
     <>
       <section className="max-w-4xl mx-auto space-y-6">
+        {vnpayReturnResult && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+              vnpayReturnResult.success
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
+          >
+            <span>{vnpayReturnResult.message}</span>
+            <button onClick={() => setVnpayReturnResult(null)} className="font-bold underline">
+              Đóng
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-black text-stone-900">Tra Cứu & Lịch Sử Đơn Hàng</h1>
+            <h1 className="text-2xl font-black text-stone-900">Tra Cứu &amp; Lịch Sử Đơn Hàng</h1>
             <p className="text-sm text-stone-500 mt-1">
               Theo dõi trực tiếp tiến độ rang xay, xem hóa đơn và chứng nhận mẻ rang SCA 85+
             </p>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="Nhập mã đơn (VD: RR1118)..."
-              className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-stone-300 text-xs text-stone-800 focus:outline-none focus:border-amber-800"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPublicTracker((v) => !v)}
+              className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:border-amber-800 text-xs font-bold text-stone-700 transition"
+            >
+              {showPublicTracker ? 'Ẩn tra cứu công khai' : 'Tra cứu mã đơn khác'}
+            </button>
+            <div className="relative w-full sm:w-56">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Lọc mã đơn, SĐT..."
+                className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-stone-300 text-xs text-stone-800 focus:outline-none focus:border-amber-800"
+              />
+            </div>
           </div>
         </div>
 
-        <div className="space-y-5">
-          {filtered.map((order) => {
-            const isCancelled =
-              order.status === OrderStatus.CANCELLED || order.status === OrderStatus.EXPIRED;
-            const canCancel =
-              order.status === OrderStatus.PAID || order.status === OrderStatus.PENDING_PAYMENT;
-            const currentStepIdx = getStepIndex(order.status);
+        {showPublicTracker && publicLookupPanel}
 
-            return (
-              <div
-                key={order.id}
-                className="rounded-2xl bg-white border border-stone-200 p-6 space-y-5 shadow-sm"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-                  <div>
-                    <span className="text-xs text-stone-500">Mã đơn hàng: </span>
-                    <span className="font-mono font-bold text-stone-900 text-sm">{order.orderCode}</span>
-                    <span className="mx-2 text-stone-300">•</span>
-                    <span className="text-xs text-stone-500">
-                      {new Date(order.createdAt).toLocaleString('vi-VN')}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setInvoiceOrder(order)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Hóa đơn & Chứng nhận rang</span>
-                    </button>
-
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                        isCancelled
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      }`}
-                    >
-                      {isCancelled ? (
-                        <XCircle className="w-3.5 h-3.5" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>{order.status}</span>
-                    </span>
-
-                    {canCancel && (
-                      <button
-                        type="button"
-                        onClick={() => cancelOrderByCustomer(order.id)}
-                        className="text-xs px-3 py-1 rounded-full bg-stone-100 hover:bg-rose-50 text-stone-600 hover:text-rose-600 font-semibold transition"
-                      >
-                        Hủy đơn
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4-Step Order Tracking Stepper */}
-                {!isCancelled && currentStepIdx >= 0 && (
-                  <div className="py-3 px-4 rounded-xl bg-stone-50 border border-stone-200/80">
-                    <div className="grid grid-cols-4 gap-2">
-                      {ORDER_STEPS.map((step, idx) => {
-                        const isDone = idx <= currentStepIdx;
-                        const isCurrent = idx === currentStepIdx;
-                        return (
-                          <div
-                            key={step.status}
-                            className="flex flex-col items-center text-center space-y-1.5"
-                          >
-                            <div
-                              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition ${
-                                isDone
-                                  ? 'bg-amber-800 text-white shadow-sm'
-                                  : 'bg-stone-200 text-stone-500'
-                              }`}
-                            >
-                              {idx === 1 ? (
-                                <Flame className="w-3.5 h-3.5" />
-                              ) : idx === 2 ? (
-                                <Truck className="w-3.5 h-3.5" />
-                              ) : (
-                                idx + 1
-                              )}
-                            </div>
-                            <span
-                              className={`text-[11px] leading-tight ${
-                                isCurrent
-                                  ? 'font-extrabold text-amber-900'
-                                  : isDone
-                                  ? 'font-semibold text-stone-800'
-                                  : 'text-stone-400'
-                              }`}
-                            >
-                              {step.label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className="divide-y divide-stone-100">
-                  {order.items.map((item) => (
-                    <div key={item.id} className="py-3 flex items-center justify-between text-sm">
-                      <div>
-                        <div className="font-bold text-stone-900">{item.productName}</div>
-                        <div className="text-xs text-stone-500">
-                          Túi {item.weightGrams}g • Cỡ xay: {item.grindOption} • Số lượng: x{item.quantity}
-                        </div>
-                      </div>
-                      <div className="font-semibold text-stone-900">{formatVnd(item.subtotalVnd)}</div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-100">
-                  <div className="text-xs text-stone-500">
-                    Giao đến: <strong className="text-stone-700">{order.shippingAddress.recipientName}</strong> (
-                    {order.shippingAddress.recipientPhone}) — {order.shippingAddress.streetAddress}
-                  </div>
-                  <div className="text-right">
-                    {order.discountAmountVnd > 0 && (
-                      <div className="text-xs text-emerald-700 font-semibold">
-                        Đã giảm Voucher: -{formatVnd(order.discountAmountVnd)}
-                      </div>
-                    )}
-                    <div className="text-base font-black text-amber-800">
-                      Tổng thanh toán: {formatVnd(order.totalPayableVnd)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <div className="space-y-5">{filtered.map((order) => renderOrderCard(order, false))}</div>
       </section>
 
       {/* =====================================================================
