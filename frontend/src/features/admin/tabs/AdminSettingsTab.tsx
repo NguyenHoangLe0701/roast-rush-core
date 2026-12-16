@@ -231,6 +231,31 @@ export const AdminSettingsTab: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* COD Block */}
+          <div className="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold text-stone-900">Thanh toán khi nhận hàng (COD)</div>
+              <div className="text-xs text-stone-500">
+                Cho phép khách đặt đơn thu tiền mặt trực tiếp khi giao hàng
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const next = !(systemSettings.codEnabled !== false);
+                const ok = await updateSystemSettings({ codEnabled: next });
+                if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} phương thức thanh toán COD.`);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                systemSettings.codEnabled !== false
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-stone-200 text-stone-600'
+              }`}
+            >
+              {systemSettings.codEnabled !== false ? 'Đang bật' : 'Đang tắt'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
