@@ -246,11 +246,10 @@ public class ProductDataSeeder implements CommandLineRunner {
 
         for (ProductEntity seed : seedProducts) {
             productRepository.findById(seed.getId()).ifPresentOrElse(existing -> {
+                // Chỉ backfill URL ảnh cũ sang ảnh studio mới, không ghi đè nội dung mô tả/tasting notes admin đã chỉnh sửa
                 if (existing.getThumbnailUrl() != null
                         && existing.getThumbnailUrl().contains("photo-1559056199-641a0ac8b55e")) {
                     existing.setThumbnailUrl(seed.getThumbnailUrl());
-                    existing.setShortDescription(seed.getShortDescription());
-                    existing.setTastingNotesCsv(seed.getTastingNotesCsv());
                     productRepository.save(existing);
                 }
             }, () -> productRepository.save(seed));
