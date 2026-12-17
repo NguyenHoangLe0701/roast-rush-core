@@ -13,6 +13,7 @@ import com.roastrush.product.domain.repository.FlashSaleItemRepository;
 import com.roastrush.product.domain.repository.ProductRepository;
 import com.roastrush.product.domain.repository.ProductSkuRepository;
 import com.roastrush.product.domain.repository.VoucherRepository;
+import com.roastrush.product.infrastructure.cache.ProductCatalogCacheService;
 import com.roastrush.product.infrastructure.engine.FlashSaleLuaEngine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,11 +37,11 @@ public class ProductDataSeeder implements CommandLineRunner {
     private final FlashSaleItemRepository flashSaleItemRepository;
     private final VoucherRepository voucherRepository;
     private final FlashSaleLuaEngine flashSaleLuaEngine;
+    private final ProductCatalogCacheService catalogCacheService;
 
     @Override
     public void run(String... args) {
-        if (productRepository.count() == 0) {
-            productRepository.saveAll(List.of(
+        List<ProductEntity> seedProducts = List.of(
                     ProductEntity.builder()
                             .id("prod-01")
                             .name("Panama Boquete Hacienda Geisha")
@@ -241,55 +242,67 @@ public class ProductDataSeeder implements CommandLineRunner {
                             .thumbnailUrl("/images/products/colombia-bourbon.jpg")
                             .active(true)
                             .build()
-            ));
+        );
+
+        for (ProductEntity seed : seedProducts) {
+            productRepository.findById(seed.getId()).ifPresentOrElse(existing -> {
+                if (existing.getThumbnailUrl() != null
+                        && existing.getThumbnailUrl().contains("photo-1559056199-641a0ac8b55e")) {
+                    existing.setThumbnailUrl(seed.getThumbnailUrl());
+                    existing.setShortDescription(seed.getShortDescription());
+                    existing.setTastingNotesCsv(seed.getTastingNotesCsv());
+                    productRepository.save(existing);
+                }
+            }, () -> productRepository.save(seed));
         }
 
-        if (productSkuRepository.count() == 0) {
-            List<ProductEntity> products = productRepository.findAll();
-            for (ProductEntity p : products) {
-                String baseSku = p.getSkuCode();
-                String sku500 = baseSku.contains("250G")
-                        ? baseSku.replace("250G", "500G").replace("-WB", "-V60")
-                        : baseSku + "-500G";
-                String sku1000 = baseSku.contains("250G")
-                        ? baseSku.replace("250G", "1KG")
-                        : baseSku + "-1KG";
-                productSkuRepository.saveAll(List.of(
-                        ProductSkuEntity.builder()
-                                .id("sku-" + p.getId())
-                                .productId(p.getId())
-                                .skuCode(baseSku)
-                                .weightGrams(p.getWeightGrams())
-                                .grindOption("WHOLE_BEAN")
-                                .basePriceVnd(p.getBasePriceVnd())
-                                .availableStock(p.getAvailableStock())
-                                .reservedStock(0)
-                                .active(true)
-                                .build(),
-                        ProductSkuEntity.builder()
-                                .id("sku-" + p.getId() + "-500")
-                                .productId(p.getId())
-                                .skuCode(sku500)
-                                .weightGrams(500)
-                                .grindOption("POUR_OVER_V60")
-                                .basePriceVnd(Math.round(p.getBasePriceVnd() * 1.9))
-                                .availableStock(Math.max(5, p.getAvailableStock() / 2))
-                                .reservedStock(0)
-                                .active(true)
-                                .build(),
-                        ProductSkuEntity.builder()
-                                .id("sku-" + p.getId() + "-1000")
-                                .productId(p.getId())
-                                .skuCode(sku1000)
-                                .weightGrams(1000)
-                                .grindOption("ESPRESSO")
-                                .basePriceVnd(Math.round(p.getBasePriceVnd() * 3.6))
-                                .availableStock(Math.max(3, p.getAvailableStock() / 3))
-                                .reservedStock(0)
-                                .active(true)
-                                .build()
-                ));
+        List<ProductEntity> products = productRepository.findAll();
+        for (ProductEntity p : products) {
+            if (!productSkuRepository.findByProductIdOrderByWeightGramsAsc(p.getId()).isEmpty()) {
+                continue;
             }
+            String baseSku = p.getSkuCode();
+            String sku500 = baseSku.contains("250G")
+                    ? baseSku.replace("250G", "500G").replace("-WB", "-V60")
+                    : baseSku + "-500G";
+            String sku1000 = baseSku.contains("250G")
+                    ? baseSku.replace("250G", "1KG")
+                    : baseSku + "-1KG";
+            productSkuRepository.saveAll(List.of(
+                    ProductSkuEntity.builder()
+                            .id("sku-" + p.getId())
+                            .productId(p.getId())
+                            .skuCode(baseSku)
+                            .weightGrams(p.getWeightGrams())
+                            .grindOption("WHOLE_BEAN")
+                            .basePriceVnd(p.getBasePriceVnd())
+                            .availableStock(p.getAvailableStock())
+                            .reservedStock(0)
+                            .active(true)
+                            .build(),
+                    ProductSkuEntity.builder()
+                            .id("sku-" + p.getId() + "-500")
+                            .productId(p.getId())
+                            .skuCode(sku500)
+                            .weightGrams(500)
+                            .grindOption("POUR_OVER_V60")
+                            .basePriceVnd(Math.round(p.getBasePriceVnd() * 1.9))
+                            .availableStock(Math.max(5, p.getAvailableStock() / 2))
+                            .reservedStock(0)
+                            .active(true)
+                            .build(),
+                    ProductSkuEntity.builder()
+                            .id("sku-" + p.getId() + "-1000")
+                            .productId(p.getId())
+                            .skuCode(sku1000)
+                            .weightGrams(1000)
+                            .grindOption("ESPRESSO")
+                            .basePriceVnd(Math.round(p.getBasePriceVnd() * 3.6))
+                            .availableStock(Math.max(3, p.getAvailableStock() / 3))
+                            .reservedStock(0)
+                            .active(true)
+                            .build()
+            ));
         }
 
         if (flashSaleCampaignRepository.count() == 0) {
@@ -378,6 +391,7 @@ public class ProductDataSeeder implements CommandLineRunner {
             ));
         }
 
+        catalogCacheService.evictCatalogCache();
         log.info("ProductDataSeeder initialized specialty coffee catalog, flash sale items, and vouchers.");
     }
 }
