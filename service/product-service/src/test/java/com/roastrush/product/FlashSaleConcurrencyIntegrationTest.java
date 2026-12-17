@@ -429,5 +429,49 @@ class FlashSaleConcurrencyIntegrationTest {
                         .header("X-User-Email", "admin@roastrush.vn"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("[FLASH-028] Releasing Flash Sale stock restores user quota and allows re-reserve")
+    void releaseRestoresUserQuotaAndAllowsReReserve() throws Exception {
+        String itemId = "fs-quota-restore-28";
+        flashSaleItemRepository.save(FlashSaleItemEntity.builder()
+                .id(itemId)
+                .campaignId("fs-camp-quota-28")
+                .productId("prod-01")
+                .productName("Quota Restore Test")
+                .skuCode("PNM-QR-28")
+                .originalPriceVnd(1250000L)
+                .salePriceVnd(890000L)
+                .totalAllocatedStock(10)
+                .remainingStock(10)
+                .soldQuantity(0)
+                .maxPerCustomer(2)
+                .build());
+        luaEngine.warmupStock(itemId, 10, 2);
+
+        String userId = "usr-quota-restore-28";
+        mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+
+        // Exceeds maxPerCustomer=2 -> 409
+        mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":1}"))
+                .andExpect(status().isConflict());
+
+        // Release 2 -> restores stock & user quota
+        mockMvc.perform(post("/api/v1/flash-sales/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+
+        // Re-reserve 2 -> succeeds
+        mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
+                .andExpect(status().isOk());
+    }
 }
 

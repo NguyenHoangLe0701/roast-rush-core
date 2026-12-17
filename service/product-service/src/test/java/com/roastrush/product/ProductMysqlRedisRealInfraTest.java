@@ -83,5 +83,22 @@ class ProductMysqlRedisRealInfraTest {
         assertThat(firstStatus).isEqualTo(1L);
         assertThat(secondStatus).isEqualTo(-1L);
     }
+
+    @Test
+    @DisplayName("[FLASH-028] Releasing reservation in Redis 7 restores user quota so user can reserve again")
+    void redisLuaReleaseRestoresUserQuota() {
+        String itemId = "real-infra-quota-" + UUID.randomUUID().toString().substring(0, 8);
+        flashSaleLuaEngine.warmupStock(itemId, 10, 2);
+
+        long first = flashSaleLuaEngine.reserveStockAtomically(itemId, "user-quota-1", 2, 2);
+        long overQuota = flashSaleLuaEngine.reserveStockAtomically(itemId, "user-quota-1", 1, 2);
+        int remainingAfterRelease = flashSaleLuaEngine.releaseStockAtomically(itemId, "user-quota-1", 2);
+        long reReserve = flashSaleLuaEngine.reserveStockAtomically(itemId, "user-quota-1", 2, 2);
+
+        assertThat(first).isEqualTo(8L);
+        assertThat(overQuota).isEqualTo(-2L);
+        assertThat(remainingAfterRelease).isEqualTo(10);
+        assertThat(reReserve).isEqualTo(8L);
+    }
 }
 
