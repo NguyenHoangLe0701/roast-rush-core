@@ -1,0 +1,3230 @@
+{
+  "info": {
+    "_postman_id": "roastrush-qa-bughunter-2026",
+    "name": "RoastRush QA Bug-Hunter (All-in-One)",
+    "description": "Full Postman Collection mapped to RoastRush Test Case Suite.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Auth & Security",
+      "item": [
+        {
+          "name": "[AUTH-001] Register valid customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"QA Customer\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"{{customerPhone}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"defaultAddress\": \"123 Nguyen Hue, Q1, TP.HCM\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200/201 (or 409 if seeded)', () => pm.expect([200,201,409]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "if (j && j.data && j.data.accessToken) pm.environment.set('accessToken', j.data.accessToken);",
+                  "if (j && j.data && j.data.refreshToken) pm.environment.set('refreshToken', j.data.refreshToken);",
+                  "if (j && j.data && j.data.user && j.data.user.id) pm.environment.set('userId', j.data.user.id);",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-002] Register duplicate email -> 409 Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Dup User\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duplicate email -> 409', () => pm.expect(pm.response.code).to.equal(409));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-003] Register invalid email format -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Bad Email\",\n  \"email\": \"not-an-email@\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid email -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-004] Register weak password (7 chars) -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Weak Pass\",\n  \"email\": \"weakpass.qa@roastrush.io\",\n  \"phone\": \"0908123458\",\n  \"password\": \"a1b2c3d\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Password < 8 chars -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-005] Register missing required fields -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Missing Fields\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing fields -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-017] Register invalid VN phone (0123456789) -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Bad Phone\",\n  \"email\": \"badphone.qa@roastrush.io\",\n  \"phone\": \"0123456789\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid VN phone -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-009] Mass assignment role=ADMIN ignored",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Hacker\",\n  \"email\": \"massassign.qa@roastrush.io\",\n  \"phone\": \"0908123459\",\n  \"password\": \"{{customerPassword}}\",\n  \"role\": \"ADMIN\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "const j = pm.response.json(); if (j && j.data && j.data.user) pm.test('Role not ADMIN', () => pm.expect(j.data.user.role).to.not.equal('ADMIN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-006] Login valid customer (save tokens)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"rememberMe\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json();",
+                  "pm.environment.set('accessToken', j.data.accessToken);",
+                  "if (j.data.refreshToken) pm.environment.set('refreshToken', j.data.refreshToken);",
+                  "if (j.data.user && j.data.user.id) pm.environment.set('userId', j.data.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-007] Login wrong password -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"WrongPassword999\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Wrong password -> 401', () => pm.expect(pm.response.code).to.equal(401));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-008] Login non-existent email -> 401 generic",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody.9999@roastrush.io\",\n  \"password\": \"SomePassword1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unknown email -> 401', () => pm.expect(pm.response.code).to.equal(401));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-015] Login email with spaces/uppercase",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \" {{customerEmail}} \",\n  \"password\": \"{{customerPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-010] Refresh access token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refresh 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json(); if (j && j.data && j.data.accessToken) pm.environment.set('accessToken', j.data.accessToken);",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[AUTH-019] Get profile (/me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "pm.test('No password leaked', () => pm.expect(pm.response.text()).to.not.include('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-002] Protected endpoint without token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/my",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "my"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing token -> 401', () => pm.expect(pm.response.code).to.equal(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-010] Error response hides internal stack trace",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{bad-json"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Malformed JSON -> 400 (not 500)', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Catalog & Pagination",
+      "item": [
+        {
+          "name": "[CAT-001] List products (save productId, slug, skuId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json();",
+                  "if (j.data && j.data.length > 0) { pm.environment.set('productId', j.data[0].id); pm.environment.set('productSlug', j.data[0].slug); if (j.data[0].skus && j.data[0].skus.length > 0) pm.environment.set('skuId', j.data[0].skus[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[CAT-002] Get product detail by slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/{{productSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{productSlug}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[CAT-003] Non-existent product -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/non-existent-slug-999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "non-existent-slug-999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Not found -> 404', () => pm.expect(pm.response.code).to.equal(404));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[CAT-004] Search products by keyword",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?keyword=Geisha",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "Geisha"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-005] SQL Injection on search -> no 500",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?keyword=' OR '1'='1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "' OR '1'='1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[CAT-005] Pagination abuse (page=-1, size=100000)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/products?page=-1&size=100000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "-1"
+                },
+                {
+                  "key": "size",
+                  "value": "100000"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Flash Sale",
+      "item": [
+        {
+          "name": "[FLASH-000] List Flash Sale items (save flashSaleItemId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "items"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json(); if (j.data && j.data.length > 0) pm.environment.set('flashSaleItemId', j.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[FLASH-004] Reserve qty = 0 -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('qty=0 -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[FLASH-005] Reserve negative qty = -5 -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": -5\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('qty=-5 -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[FLASH-024] Reserve without token -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "reserve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"anon\",\n  \"quantity\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No token -> 401', () => pm.expect(pm.response.code).to.equal(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[FLASH-023] Reserve non-existent item -> 4xx",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": \"999999-non-existent\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('4xx not 500', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[FLASH-025] Reserve regular product not in Flash Sale",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "flash-sales",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": \"{{productId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('4xx not 500', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Order, Voucher & Fulfillment",
+      "item": [
+        {
+          "name": "[ORD-005] Validate valid voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/vouchers/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vouchers",
+                "validate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\",\n  \"orderSubtotalVnd\": 300000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-007] Validate expired/invalid voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/vouchers/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vouchers",
+                "validate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"EXPIRED_OR_INVALID\",\n  \"orderSubtotalVnd\": 300000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid voucher rejected', () => { const j = pm.response.json(); pm.expect(pm.response.code === 400 || pm.response.code === 404 || (j.data && j.data.valid === false)).to.be.true; });",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-008] Validate voucher below minOrderAmount (1 VND)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/vouchers/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vouchers",
+                "validate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\",\n  \"orderSubtotalVnd\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-001] Create order with negative qty = -5 -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": -5,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Negative qty -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-003] Create order with qty = 0 -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 0,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('qty=0 -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-002] Create order exceeding max qty (1000) -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 1000,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-013] Integer overflow / type mismatch (qty=\"abc\") -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"userId\":\"{{userId}}\",\"skuId\":\"{{skuId}}\",\"quantity\":\"abc\",\"recipientName\":\"QA\",\"recipientPhone\":\"0908123456\",\"streetAddress\":\"123 Nguyen Hue\",\"totalPayableVnd\":100000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Type mismatch -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-012] Client price tampering (totalPayableVnd=1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/reserve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "reserve"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 1,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "if (pm.response.code === 200 || pm.response.code === 201) { const j = pm.response.json(); if (j.data && j.data.order) { pm.test('Server ignores price=1', () => pm.expect(j.data.order.totalPayableVnd).to.be.above(1)); pm.environment.set('orderCode', j.data.order.orderCode); } }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ORD-004] List my orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/my",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "my"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json(); if (j.data && j.data.length > 0 && !pm.environment.get('orderCode')) pm.environment.set('orderCode', j.data[0].orderCode);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-003] IDOR: Read another user's order -> 403/404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/ORD-OTHER-USER-999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "ORD-OTHER-USER-999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('IDOR blocked (403/404)', () => pm.expect([403, 404]).to.include(pm.response.code));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[SEC-004] IDOR: Cancel another user's reservation -> 403/404",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reservations/999999-other-user/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reservations",
+                "999999-other-user",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('IDOR blocked (400/403/404)', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Payment, Webhook & Refund",
+      "item": [
+        {
+          "name": "[PAY-021] Initiate payment missing Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/initiate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "initiate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"userId\": \"{{userId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[PAY-025] Initiate MoMo payment with Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/initiate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "initiate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"returnUrl\": \"http://localhost:5173/checkout/result\",\n  \"userId\": \"{{userId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('idempotencyKey')) pm.environment.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "if (pm.response.code === 200 || pm.response.code === 201) { const j = pm.response.json(); if (j.data && j.data.transactionId) pm.environment.set('transactionId', j.data.transactionId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[PAY-019] Repeat same Idempotency-Key -> idempotent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/initiate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "initiate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"returnUrl\": \"http://localhost:5173/checkout/result\",\n  \"userId\": \"{{userId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('Same transactionId returned', () => { const j = pm.response.json(); const prev = pm.environment.get('transactionId'); if (prev && j.data && j.data.transactionId) pm.expect(j.data.transactionId).to.equal(prev); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[PAY-006 / PAY-027] Webhook forged HMAC signature -> rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "webhook"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"MOMO\",\n  \"orderCode\": \"{{orderCode}}\",\n  \"amountVnd\": 250000,\n  \"resultCode\": 0,\n  \"signature\": \"forged_invalid_hmac\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Forged signature rejected (4xx)', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                  "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[PAY-013] Webhook missing required fields -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "webhook"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"VNPAY\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing params -> 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Admin & RBAC",
+      "item": [
+        {
+          "name": "[SEC-001] Customer calling Admin orders -> 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer -> 403 Forbidden', () => pm.expect(pm.response.code).to.equal(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-006b] Customer creating Voucher -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "vouchers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"HACK99\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 99000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer -> 403 Forbidden', () => pm.expect(pm.response.code).to.equal(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-008b] Customer updating Order status -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{orderCode}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{orderCode}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SHIPPING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer -> 403 Forbidden', () => pm.expect(pm.response.code).to.equal(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-000] Login as Admin (save adminToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"rememberMe\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const j = pm.response.json(); if (j.data && j.data.accessToken) pm.environment.set('adminToken', j.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-001] Admin create Flash Sale campaign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/flash-sales/campaigns",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "flash-sales",
+                "campaigns"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Flash Sale Campaign\",\n  \"startTime\": \"2026-12-20T10:00:00Z\",\n  \"endTime\": \"2026-12-21T10:00:00Z\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-002] Admin create Flash Sale start > end -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/flash-sales/campaigns",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "flash-sales",
+                "campaigns"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Invalid Time Campaign\",\n  \"startTime\": \"2026-12-22T10:00:00Z\",\n  \"endTime\": \"2026-12-20T10:00:00Z\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('start > end -> 400', () => pm.expect(pm.response.code).to.equal(400));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-003] Admin set negative Flash Sale stock -> 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/skus/{{productId}}/stock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "skus",
+                "{{productId}}",
+                "stock"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock\": -1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Negative stock -> 400', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-004] Admin filter orders by status=PAID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders?status=PAID&page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PAID"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-005] Admin cancel DELIVERED order -> rejected",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderCode}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{orderCode}}",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-006] Admin create Voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "vouchers"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA50K\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 50000,\n  \"minOrderAmount\": 200000,\n  \"usageLimit\": 100\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-007] Admin lock/unlock customer account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/customers/{{userId}}/tier-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "customers",
+                "{{userId}}",
+                "tier-status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADM-008] Admin update order fulfillment status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/orders/{{orderCode}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "orders",
+                "{{orderCode}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ROASTING_PACKING\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. End-to-End (E2E) Flows",
+      "item": [
+        {
+          "name": "Flow 1: Flash Sale -> Order -> Payment",
+          "item": [
+            {
+              "name": "1.1 Customer Login",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "login"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"rememberMe\": true\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Login 200', () => pm.expect(pm.response.code).to.equal(200));",
+                      "const j = pm.response.json();",
+                      "pm.environment.set('accessToken', j.data.accessToken);",
+                      "if (j.data.user && j.data.user.id) pm.environment.set('userId', j.data.user.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "1.2 Get Active Flash Sale Items",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/flash-sales/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "flash-sales",
+                    "items"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                      "const j = pm.response.json();",
+                      "pm.test('Has flash sale items', () => pm.expect(j.data).to.be.an('array').that.is.not.empty);",
+                      "if (j.data && j.data.length > 0) {",
+                      "  pm.environment.set('flashSaleItemId', j.data[0].id);",
+                      "  if (j.data[0].skuId) pm.environment.set('skuId', j.data[0].skuId);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "1.3 Reserve Flash Sale Item (qty=1)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "flash-sales",
+                    "reserve"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));",
+                      "pm.test('Reserve succeeded (200/201)', () => pm.expect([200, 201]).to.include(pm.response.code));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "1.4 Create Order with Reservation",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/orders/reserve",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "reserve"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"quantity\": 1,\n  \"recipientName\": \"E2E Customer\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue, Q1, TP.HCM\",\n  \"totalPayableVnd\": 250000\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));",
+                      "pm.test('Order created (200/201)', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                      "const j = pm.response.json();",
+                      "if (j.data && j.data.order) {",
+                      "  pm.environment.set('e2eOrderCode', j.data.order.orderCode);",
+                      "  pm.environment.set('e2eOrderTotal', j.data.order.totalPayableVnd);",
+                      "}",
+                      "if (j.data && j.data.reservation && j.data.reservation.id) {",
+                      "  pm.environment.set('e2eReservationId', j.data.reservation.id);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "1.5 Initiate Payment (MoMo + Idempotency-Key)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Idempotency-Key",
+                    "value": "{{e2eIdempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/initiate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "initiate"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"orderCode\": \"{{e2eOrderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": \"{{e2eOrderTotal}}\",\n  \"idempotencyKey\": \"{{e2eIdempotencyKey}}\",\n  \"returnUrl\": \"http://localhost:5173/checkout/result\",\n  \"userId\": \"{{userId}}\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('e2eIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));",
+                      "pm.test('Payment initiated (200/201)', () => pm.expect([200, 201]).to.include(pm.response.code));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "1.6 Verify Order & Payment Status",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/payments/status/{{e2eOrderCode}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "payments",
+                    "status",
+                    "{{e2eOrderCode}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));",
+                      "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Flow 2: Reserve -> Cancel -> Verify Released",
+          "item": [
+            {
+              "name": "2.1 Reserve Flash Sale Item (qty=1)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/flash-sales/reserve",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "flash-sales",
+                    "reserve"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "2.2 Release Flash Sale Reservation",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/flash-sales/release",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "flash-sales",
+                    "release"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));",
+                      "pm.test('Release succeeded (200)', () => pm.expect(pm.response.code).to.equal(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "2.3 Idempotent Release (2nd call must not double-restore)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/flash-sales/release",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "flash-sales",
+                    "release"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Flow 3: Admin Order Fulfillment (PAID -> DELIVERED)",
+          "item": [
+            {
+              "name": "3.1 Admin Login",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "login"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"rememberMe\": true\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Admin Login 200', () => pm.expect(pm.response.code).to.equal(200));",
+                      "const j = pm.response.json(); pm.environment.set('adminToken', j.data.accessToken);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.2 Find PAID Order (save e2ePaidOrderCode)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders?status=PAID&page=0&size=5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "PAID"
+                    },
+                    {
+                      "key": "page",
+                      "value": "0"
+                    },
+                    {
+                      "key": "size",
+                      "value": "5"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
+                      "const j = pm.response.json();",
+                      "const list = (j.data && j.data.content) ? j.data.content : j.data;",
+                      "if (list && list.length > 0) pm.environment.set('e2ePaidOrderCode', list[0].orderCode);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.3 Update PAID -> ROASTING_PACKING",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{e2ePaidOrderCode}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{e2ePaidOrderCode}}",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"ROASTING_PACKING\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.4 Update ROASTING_PACKING -> SHIPPING",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{e2ePaidOrderCode}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{e2ePaidOrderCode}}",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"SHIPPING\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.5 Update SHIPPING -> DELIVERED",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/orders/{{e2ePaidOrderCode}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "orders",
+                    "{{e2ePaidOrderCode}}",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"DELIVERED\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.6 Customer tries to cancel DELIVERED order -> blocked (4xx)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/orders/{{e2ePaidOrderCode}}/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{e2ePaidOrderCode}}",
+                    "cancel"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Cannot cancel DELIVERED order (4xx)', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                      "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
