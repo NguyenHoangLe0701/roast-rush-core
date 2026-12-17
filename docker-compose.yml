@@ -13,7 +13,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-roastrush_pass_2026}
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "3306:3306"
+      - "3307:3306"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -210,7 +210,7 @@ services:
       product-service:
         condition: service_started
     ports:
-      - "8083:8083"
+      - "18083:8083"
     environment:
       SERVER_PORT: 8083
       SPRING_PROFILES_ACTIVE: mysql
@@ -243,7 +243,7 @@ services:
       auth-service:
         condition: service_started
     ports:
-      - "8084:8084"
+      - "18084:8084"
     environment:
       SERVER_PORT: 8084
       SPRING_PROFILES_ACTIVE: mysql
@@ -280,7 +280,7 @@ services:
       - order-service
       - payment-service
     ports:
-      - "8080:8080"
+      - "18080:8080"
     environment:
       SERVER_PORT: 8080
       AUTH_SERVICE_URL: http://auth-service:8081

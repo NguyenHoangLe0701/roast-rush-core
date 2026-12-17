@@ -14,5 +14,5 @@ CREATE TABLE IF NOT EXISTS user_addresses (
     version BIGINT NOT NULL DEFAULT 0
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_addresses_user_id ON user_addresses (user_id);
+CREATE INDEX idx_user_addresses_user_id ON user_addresses (user_id);
 

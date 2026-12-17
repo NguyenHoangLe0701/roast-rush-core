@@ -85,6 +85,7 @@ spring:
   flyway:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
     baseline-on-migrate: true
+    baseline-version: 0
     validate-on-migrate: false
     table: flyway_schema_history_order
 
