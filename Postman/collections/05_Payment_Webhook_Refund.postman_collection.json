@@ -1,0 +1,468 @@
+{
+    "info":  {
+                 "_postman_id":  "roastrush-05_payment_webhook_refund-2026",
+                 "name":  "RoastRush - 05. Thanh toán, Webhook \u0026 Hoàn tiền",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "[PAY-021] Khởi tạo thanh toán thiếu header Idempotency-Key",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"userId\": \"{{userId}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[PAY-025] Khởi tạo giao dịch thanh toán MoMo kèm Idempotency-Key",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "X-Idempotency-Key",
+                                                        "value":  "{{idempotencyKey}}"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"returnUrl\": \"http://localhost:5173/checkout/result\",\n  \"userId\": \"{{userId}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "prerequest",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "if (!pm.environment.get(\u0027idempotencyKey\u0027)) pm.environment.set(\u0027idempotencyKey\u0027, pm.variables.replaceIn(\u0027{{$guid}}\u0027));"
+                                                               ]
+                                                  }
+                                   },
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "if (pm.response.code === 200 || pm.response.code === 201) { const j = pm.response.json(); if (j.data \u0026\u0026 j.data.transactionId) pm.environment.set(\u0027transactionId\u0027, j.data.transactionId); }"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[PAY-019] Gửi lại cùng Idempotency-Key -\u003e trả kết quả idempotent",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "X-Idempotency-Key",
+                                                        "value":  "{{idempotencyKey}}"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\",\n  \"amountVnd\": 250000,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"returnUrl\": \"http://localhost:5173/checkout/result\",\n  \"userId\": \"{{userId}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027Same transactionId returned\u0027, () =\u003e { const j = pm.response.json(); const prev = pm.environment.get(\u0027transactionId\u0027); if (prev \u0026\u0026 j.data \u0026\u0026 j.data.transactionId) pm.expect(j.data.transactionId).to.equal(prev); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[PAY-006 / PAY-027] Webhook IPN sai chữ ký HMAC-SHA256 -\u003e bị từ chối",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/webhook",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "webhook"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"provider\": \"MOMO\",\n  \"orderCode\": \"{{orderCode}}\",\n  \"amountVnd\": 250000,\n  \"resultCode\": 0,\n  \"signature\": \"forged_invalid_hmac\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Forged signature rejected (4xx)\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[PAY-013] Webhook thiếu trường bắt buộc -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/webhook",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "webhook"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"provider\": \"VNPAY\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Missing params -\u003e 4xx\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"COD\"\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "pw-cod-{{$timestamp}}"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[PAY-029] Pairwise Tổ hợp 1: COD + Đơn thường + Có Voucher",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"MOMO\"\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "pw-momo-{{$timestamp}}"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[PAY-030] Pairwise Tổ hợp 2: MoMo + Flash Sale + Không Voucher",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"VNPAY\"\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "pw-vnpay-{{$timestamp}}"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[PAY-031] Pairwise Tổ hợp 3: VNPay + Đơn thường + Không Voucher",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"orderCode\": \"{{orderCode}}\",\n  \"provider\": \"VIETQR\"\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/payments/initiate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "payments",
+                                                              "initiate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "pw-vietqr-{{$timestamp}}"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[PAY-032] Pairwise Tổ hợp 4: VietQR + Flash Sale + Có Voucher",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 }
+             ]
+}

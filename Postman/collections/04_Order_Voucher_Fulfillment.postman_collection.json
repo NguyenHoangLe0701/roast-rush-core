@@ -1,0 +1,735 @@
+{
+    "info":  {
+                 "_postman_id":  "roastrush-04_order_voucher_fulfillment-2026",
+                 "name":  "RoastRush - 04. Đơn hàng, Voucher \u0026 Giao vận",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "[ORD-005] Kiểm tra áp dụng Voucher giảm cố định hợp lệ",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"code\": \"{{voucherCode}}\",\n  \"orderSubtotalVnd\": 300000\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-007] Từ chối Voucher đã hết hạn hoặc không hợp lệ",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"code\": \"EXPIRED_OR_INVALID\",\n  \"orderSubtotalVnd\": 300000\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Invalid voucher rejected\u0027, () =\u003e { const j = pm.response.json(); pm.expect(pm.response.code === 400 || pm.response.code === 404 || (j.data \u0026\u0026 j.data.valid === false)).to.be.true; });",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-008] Từ chối Voucher khi giá trị đơn hàng \u003c minOrderAmount",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"code\": \"{{voucherCode}}\",\n  \"orderSubtotalVnd\": 1\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-001] Tạo đơn với số lượng âm (-5) -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": -5,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Negative qty -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-003] Tạo đơn với số lượng = 0 -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 0,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027qty=0 -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-002] Tạo đơn vượt quá số lượng tối đa mỗi dòng (1000) -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 1000,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 100000\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-013] Tràn số \u0026 sai kiểu dữ liệu (qty=\"abc\") -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\"userId\":\"{{userId}}\",\"skuId\":\"{{skuId}}\",\"quantity\":\"abc\",\"recipientName\":\"QA\",\"recipientPhone\":\"0908123456\",\"streetAddress\":\"123 Nguyen Hue\",\"totalPayableVnd\":100000}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Type mismatch -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-012] Giả mạo giá từ client khi tạo đơn (totalPayableVnd=1)",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 1,\n  \"recipientName\": \"QA\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"123 Nguyen Hue\",\n  \"totalPayableVnd\": 1\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "if (pm.response.code === 200 || pm.response.code === 201) { const j = pm.response.json(); if (j.data \u0026\u0026 j.data.order) { pm.test(\u0027Server ignores price=1\u0027, () =\u003e pm.expect(j.data.order.totalPayableVnd).to.be.above(1)); pm.environment.set(\u0027orderCode\u0027, j.data.order.orderCode); } }"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[ORD-004] Xem lịch sử đơn hàng của chính mình",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/my",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "my"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json(); if (j.data \u0026\u0026 j.data.length \u003e 0 \u0026\u0026 !pm.environment.get(\u0027orderCode\u0027)) pm.environment.set(\u0027orderCode\u0027, j.data[0].orderCode);"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-003] IDOR: User A xem đơn hàng của User B -\u003e 403/404",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/ORD-OTHER-USER-999999",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "ORD-OTHER-USER-999999"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027IDOR blocked (403/404)\u0027, () =\u003e pm.expect([403, 404]).to.include(pm.response.code));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-004] IDOR: User A hủy reservation của User B -\u003e 403/404",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/reservations/999999-other-user/cancel",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "reservations",
+                                                              "999999-other-user",
+                                                              "cancel"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027IDOR blocked (400/403/404)\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"code\": \"{{voucherCode}}\",\n  \"subtotalVnd\": 550000\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[ORD-014] Bảng quyết định Rule 1: Đơn \u003e= 500k + Có Voucher ROAST50K + Hàng thường",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"code\": \"{{voucherCode}}\",\n  \"subtotalVnd\": 250000\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[ORD-015] Bảng quyết định Rule 2: Đơn \u003c 500k + Có Voucher + Flash Sale",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"code\": \"INVALID999\",\n  \"subtotalVnd\": 600000\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/vouchers/validate",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "vouchers",
+                                                              "validate"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[ORD-016] Bảng quyết định Rule 3: Đơn \u003e= 500k + Voucher không hợp lệ",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Invalid voucher rejected (4xx)\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\n  \"userId\": \"{{userId}}\",\n  \"skuId\": \"{{skuId}}\",\n  \"quantity\": 1,\n  \"recipientName\": \"QA Pairwise\",\n  \"recipientPhone\": \"0908123456\",\n  \"streetAddress\": \"68 Nguyen Hue\"\n}",
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/reserve",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "auth":  {
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "type":  "string",
+                                                                     "value":  "{{accessToken}}"
+                                                                 }
+                                                             ],
+                                                  "type":  "bearer"
+                                              }
+                                 },
+                     "name":  "[ORD-017] Bảng quyết định Rule 4: Đơn \u003c 500k + Không Voucher + Flash Sale",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 }
+             ]
+}

@@ -1,0 +1,281 @@
+{
+    "info":  {
+                 "_postman_id":  "roastrush-03_flash_sale-2026",
+                 "name":  "RoastRush - 03. Flash Sale",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "[FLASH-000] Lấy danh sách sản phẩm Flash Sale (lưu flashSaleItemId)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/items",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "items"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json(); if (j.data \u0026\u0026 j.data.length \u003e 0) pm.environment.set(\u0027flashSaleItemId\u0027, j.data[0].id);"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[FLASH-004] Reserve Flash Sale với số lượng = 0 -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 0\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027qty=0 -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[FLASH-005] Reserve Flash Sale với số lượng âm (-5) -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": -5\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027qty=-5 -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[FLASH-024] Reserve Flash Sale khi chưa đăng nhập -\u003e 401",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"flashSaleItemId\": \"{{flashSaleItemId}}\",\n  \"userId\": \"anon\",\n  \"quantity\": 1\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No token -\u003e 401\u0027, () =\u003e pm.expect(pm.response.code).to.equal(401));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[FLASH-023] Reserve sản phẩm Flash Sale không tồn tại -\u003e 4xx",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"flashSaleItemId\": \"999999-non-existent\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u00274xx not 500\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[FLASH-025] Reserve sản phẩm thường không thuộc Flash Sale",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/flash-sales/reserve",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "flash-sales",
+                                                              "reserve"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"flashSaleItemId\": \"{{productId}}\",\n  \"userId\": \"{{userId}}\",\n  \"quantity\": 1\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u00274xx not 500\u0027, () =\u003e pm.expect(pm.response.code).to.be.within(400, 499));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 }
+             ]
+}
