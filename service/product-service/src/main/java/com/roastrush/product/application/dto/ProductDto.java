@@ -31,6 +31,8 @@ public class ProductDto {
     private List<String> galleryUrls;
     private CoffeeMetadataDto coffeeMetadata;
     private List<ProductSkuDto> skus;
+    private String category;
+    private String supplierName;
     private boolean active;
     private String createdAt;
     private String updatedAt;
@@ -128,6 +130,8 @@ public class ProductDto {
                         .roastDate(createdIso)
                         .build())
                 .skus(skus)
+                .category(entity.getCategory() != null ? entity.getCategory() : "SINGLE_ORIGIN")
+                .supplierName(entity.getSupplierName() != null ? entity.getSupplierName() : "RoastRush Micro-Roastery")
                 .active(entity.isActive())
                 .createdAt(createdIso)
                 .updatedAt(updatedIso)

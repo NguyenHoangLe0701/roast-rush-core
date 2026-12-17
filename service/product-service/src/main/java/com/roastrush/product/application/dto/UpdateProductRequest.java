@@ -29,5 +29,7 @@ public class UpdateProductRequest {
     private String shortDescription;
     private String thumbnailUrl;
     private List<String> tastingNotes;
+    private String category;
+    private String supplierName;
 }
 

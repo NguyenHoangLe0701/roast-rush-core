@@ -83,6 +83,14 @@ public class ProductEntity extends BaseEntity {
     @Builder.Default
     private String tastingNotesCsv = "Jasmine,Bergamot,Honey";
 
+    @Column(name = "category", length = 60, nullable = false)
+    @Builder.Default
+    private String category = "SINGLE_ORIGIN";
+
+    @Column(name = "supplier_name", length = 160)
+    @Builder.Default
+    private String supplierName = "RoastRush Micro-Roastery";
+
     @Column(name = "active", nullable = false)
     @Builder.Default
     private boolean active = true;

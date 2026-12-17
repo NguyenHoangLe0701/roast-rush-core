@@ -64,6 +64,50 @@ public class ProductCatalogController {
         ));
     }
 
+    @GetMapping(value = "/admin/products/export", produces = "text/csv; charset=UTF-8")
+    public ResponseEntity<byte[]> exportProductsCsv(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Boolean active
+    ) {
+        byte[] csv = service.exportProductsCsv(keyword, active).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"roastrush-products.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv);
+    }
+
+    @GetMapping(value = "/admin/products/import-template", produces = "text/csv; charset=UTF-8")
+    public ResponseEntity<byte[]> downloadImportTemplate() {
+        byte[] csv = service.generateImportTemplateCsv().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"roastrush-products-template.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv);
+    }
+
+    @PostMapping(value = "/admin/products/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ProductImportResultDto>> importProductsCsv(
+            @RequestHeader(value = "X-User-Id", required = false) String actorId,
+            @RequestHeader(value = "X-User-Email", required = false) String actorEmail,
+            @RequestParam("file") MultipartFile file
+    ) {
+        ProductImportResultDto result = service.importProductsCsv(file);
+        adminAuditClient.record(
+                actorId,
+                actorEmail,
+                "PRODUCT_BULK_IMPORTED",
+                "PRODUCT",
+                "bulk-csv",
+                "Import CSV sản phẩm từ đối tác: " + result.getImportedCount() + "/" + result.getTotalRows() + " dòng thành công",
+                null,
+                "imported=" + result.getImportedCount() + ",skipped=" + result.getSkippedCount()
+        );
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã import " + result.getImportedCount() + "/" + result.getTotalRows() + " sản phẩm.",
+                result
+        ));
+    }
+
     @GetMapping("/products/images/{filename:.+}")
     public ResponseEntity<Resource> getProductImage(@PathVariable String filename) {
         ProductImageStorageService.LoadedImageResult loaded = imageStorageService.loadImage(filename);

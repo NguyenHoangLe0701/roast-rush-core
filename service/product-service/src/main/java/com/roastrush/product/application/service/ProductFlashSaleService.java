@@ -29,8 +29,13 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Arrays;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
@@ -161,6 +166,8 @@ public class ProductFlashSaleService {
                 .tastingNotesCsv(req.getTastingNotes() != null && !req.getTastingNotes().isEmpty()
                         ? String.join(",", req.getTastingNotes())
                         : "Floral,Sweet Citrus")
+                .category(StringUtils.hasText(req.getCategory()) ? req.getCategory().trim().toUpperCase(Locale.ROOT) : "SINGLE_ORIGIN")
+                .supplierName(StringUtils.hasText(req.getSupplierName()) ? req.getSupplierName().trim() : "RoastRush Micro-Roastery")
                 .active(true)
                 .build();
         ProductEntity saved = productRepository.save(entity);
@@ -202,6 +209,12 @@ public class ProductFlashSaleService {
         if (StringUtils.hasText(req.getThumbnailUrl())) entity.setThumbnailUrl(req.getThumbnailUrl().trim());
         if (req.getTastingNotes() != null && !req.getTastingNotes().isEmpty()) {
             entity.setTastingNotesCsv(String.join(",", req.getTastingNotes()));
+        }
+        if (StringUtils.hasText(req.getCategory())) {
+            entity.setCategory(req.getCategory().trim().toUpperCase(Locale.ROOT));
+        }
+        if (req.getSupplierName() != null) {
+            entity.setSupplierName(StringUtils.hasText(req.getSupplierName()) ? req.getSupplierName().trim() : "RoastRush Micro-Roastery");
         }
 
         List<ProductSkuEntity> skus = productSkuRepository.findByProductIdAndActiveTrueOrderByWeightGramsAsc(productId);
@@ -902,5 +915,202 @@ public class ProductFlashSaleService {
             if (bySku.isPresent()) return bySku.get();
         }
         throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND);
+    }
+
+    @Transactional
+    public ProductImportResultDto importProductsCsv(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ProductErrorCode.PRODUCT_NOT_FOUND, "Vui lòng chọn tệp CSV để import.");
+        }
+        List<String> errors = new ArrayList<>();
+        List<ProductDto> imported = new ArrayList<>();
+        int totalRows = 0;
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            boolean headerSeen = false;
+            int rowNum = 0;
+            while ((line = reader.readLine()) != null) {
+                rowNum++;
+                if (rowNum == 1 && line.startsWith("\uFEFF")) {
+                    line = line.substring(1);
+                }
+                if (!StringUtils.hasText(line)) {
+                    continue;
+                }
+                List<String> cols = parseCsvLine(line);
+                if (!headerSeen) {
+                    headerSeen = true;
+                    if (!cols.isEmpty() && cols.get(0).trim().equalsIgnoreCase("name")) {
+                        continue;
+                    }
+                }
+                totalRows++;
+                if (cols.size() < 6) {
+                    errors.add("Dòng " + rowNum + ": Thiếu cột bắt buộc (cần tối thiểu 6 cột: name,skuCode,category,supplierName,basePriceVnd,availableStock).");
+                    continue;
+                }
+                String name = cols.get(0).trim();
+                String skuCode = cols.get(1).trim().toUpperCase(Locale.ROOT);
+                String category = cols.size() > 2 && StringUtils.hasText(cols.get(2)) ? cols.get(2).trim().toUpperCase(Locale.ROOT) : "SINGLE_ORIGIN";
+                String supplier = cols.size() > 3 && StringUtils.hasText(cols.get(3)) ? cols.get(3).trim() : "Đối tác RoastRush";
+                String priceRaw = cols.get(4).trim();
+                String stockRaw = cols.get(5).trim();
+                String origin = cols.size() > 6 && StringUtils.hasText(cols.get(6)) ? cols.get(6).trim() : "Vietnam";
+                String region = cols.size() > 7 && StringUtils.hasText(cols.get(7)) ? cols.get(7).trim() : "Cầu Đất";
+                String varietal = cols.size() > 8 && StringUtils.hasText(cols.get(8)) ? cols.get(8).trim() : "Bourbon";
+                String altitude = cols.size() > 9 && StringUtils.hasText(cols.get(9)) ? cols.get(9).trim() : "1,600m";
+                String scaRaw = cols.size() > 10 ? cols.get(10).trim() : "86.5";
+                String roastRaw = cols.size() > 11 && StringUtils.hasText(cols.get(11)) ? cols.get(11).trim().toUpperCase(Locale.ROOT) : "MEDIUM";
+                String processRaw = cols.size() > 12 && StringUtils.hasText(cols.get(12)) ? cols.get(12).trim().toUpperCase(Locale.ROOT) : "WASHED";
+                String desc = cols.size() > 13 && StringUtils.hasText(cols.get(13)) ? cols.get(13).trim() : "";
+                String notes = cols.size() > 14 && StringUtils.hasText(cols.get(14)) ? cols.get(14).trim() : "";
+                String thumb = cols.size() > 15 && StringUtils.hasText(cols.get(15)) ? cols.get(15).trim() : "/images/products/vietnam-caudat.jpg";
+
+                if (!StringUtils.hasText(name) || !StringUtils.hasText(skuCode)) {
+                    errors.add("Dòng " + rowNum + ": Tên sản phẩm và mã SKU không được để trống.");
+                    continue;
+                }
+                if (productRepository.findBySkuCode(skuCode).isPresent() || productSkuRepository.findBySkuCode(skuCode).isPresent()) {
+                    errors.add("Dòng " + rowNum + ": Mã SKU \"" + skuCode + "\" đã tồn tại.");
+                    continue;
+                }
+                long basePrice;
+                int stock;
+                double sca;
+                try {
+                    basePrice = Long.parseLong(priceRaw);
+                    stock = Integer.parseInt(stockRaw);
+                    sca = StringUtils.hasText(scaRaw) ? Double.parseDouble(scaRaw) : 86.5;
+                } catch (NumberFormatException nfe) {
+                    errors.add("Dòng " + rowNum + ": Giá, tồn kho hoặc điểm SCA không đúng định dạng số.");
+                    continue;
+                }
+                if (basePrice < 1000 || stock < 0) {
+                    errors.add("Dòng " + rowNum + ": Giá phải >= 1000 và tồn kho >= 0.");
+                    continue;
+                }
+
+                RoastLevel roastLevel;
+                try {
+                    roastLevel = RoastLevel.valueOf(roastRaw);
+                } catch (IllegalArgumentException ex) {
+                    roastLevel = RoastLevel.MEDIUM;
+                }
+                ProcessMethod processMethod;
+                try {
+                    processMethod = ProcessMethod.valueOf(processRaw);
+                } catch (IllegalArgumentException ex) {
+                    processMethod = ProcessMethod.WASHED;
+                }
+
+                CreateProductRequest req = CreateProductRequest.builder()
+                        .name(name)
+                        .skuCode(skuCode)
+                        .category(category)
+                        .supplierName(supplier)
+                        .basePriceVnd(basePrice)
+                        .availableStock(stock)
+                        .originCountry(origin)
+                        .region(region)
+                        .varietal(varietal)
+                        .altitudeMasl(altitude)
+                        .cuppingScore(sca)
+                        .roastLevel(roastLevel)
+                        .processMethod(processMethod)
+                        .shortDescription(desc)
+                        .tastingNotes(StringUtils.hasText(notes)
+                                ? Arrays.stream(notes.split("\\|")).map(String::trim).filter(s -> !s.isEmpty()).toList()
+                                : List.of("Caramel", "Sweet Citrus"))
+                        .thumbnailUrl(thumb)
+                        .build();
+
+                imported.add(createProduct(req));
+            }
+        } catch (AppException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Không thể đọc tệp CSV import sản phẩm: " + ex.getMessage(), ex);
+        }
+
+        return ProductImportResultDto.builder()
+                .totalRows(totalRows)
+                .importedCount(imported.size())
+                .skippedCount(totalRows - imported.size())
+                .errors(errors)
+                .importedProducts(imported)
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public String exportProductsCsv(String keyword, Boolean active) {
+        List<ProductEntity> items = productRepository.findAll(Sort.by(Sort.Direction.DESC, "updatedAt"));
+        String kw = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase(Locale.ROOT) : "";
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("id,skuCode,name,category,supplierName,originCountry,region,varietal,altitudeMasl,cuppingScore,roastLevel,processMethod,weightGrams,basePriceVnd,availableStock,active,thumbnailUrl\n");
+        for (ProductEntity p : items) {
+            if (active != null && p.isActive() != active) continue;
+            if (!kw.isEmpty()) {
+                boolean matches = p.getName().toLowerCase(Locale.ROOT).contains(kw)
+                        || p.getSkuCode().toLowerCase(Locale.ROOT).contains(kw)
+                        || (p.getSupplierName() != null && p.getSupplierName().toLowerCase(Locale.ROOT).contains(kw));
+                if (!matches) continue;
+            }
+            sb.append(csvCell(p.getId())).append(',')
+                    .append(csvCell(p.getSkuCode())).append(',')
+                    .append(csvCell(p.getName())).append(',')
+                    .append(csvCell(p.getCategory())).append(',')
+                    .append(csvCell(p.getSupplierName())).append(',')
+                    .append(csvCell(p.getOriginCountry())).append(',')
+                    .append(csvCell(p.getRegion())).append(',')
+                    .append(csvCell(p.getVarietal())).append(',')
+                    .append(csvCell(p.getAltitudeMasl())).append(',')
+                    .append(p.getCuppingScore()).append(',')
+                    .append(csvCell(p.getRoastLevel().name())).append(',')
+                    .append(csvCell(p.getProcessMethod().name())).append(',')
+                    .append(p.getWeightGrams()).append(',')
+                    .append(p.getBasePriceVnd()).append(',')
+                    .append(p.getAvailableStock()).append(',')
+                    .append(p.isActive()).append(',')
+                    .append(csvCell(p.getThumbnailUrl())).append('\n');
+        }
+        return sb.toString();
+    }
+
+    public String generateImportTemplateCsv() {
+        return "\uFEFF"
+                + "name,skuCode,category,supplierName,basePriceVnd,availableStock,originCountry,region,varietal,altitudeMasl,cuppingScore,roastLevel,processMethod,shortDescription,tastingNotes,thumbnailUrl\n"
+                + "\"Costa Rica Tarrazu Honey\",CRI-TARRAZU-250G,SINGLE_ORIGIN,\"Finca La Minita\",540000,30,Costa Rica,Tarrazu,Catuai,\"1,750m\",88.2,MEDIUM_LIGHT,HONEY,\"Vị ngọt mật ong vàng, đào chín và hạt dẻ cười.\",\"Mật ong vàng|Đào chín|Hạt dẻ\",/images/products/colombia-bourbon.jpg\n"
+                + "\"Ấm Rót Cổ Ngỗng Fellow Stagg\",EQP-KETTLE-600,EQUIPMENT,\"Partner Gear VN\",2450000,15,USA,San Francisco,Stainless Steel,N/A,85.0,MEDIUM,WASHED,\"Ấm rót Pour Over kiểm soát dòng chảy chính xác cho Barista.\",\"Dụng cụ|Pour Over\",/images/products/vietnam-caudat.jpg\n";
+    }
+
+    private List<String> parseCsvLine(String line) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    current.append('"');
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == ',' && !inQuotes) {
+                cells.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        cells.add(current.toString());
+        return cells;
+    }
+
+    private String csvCell(String raw) {
+        String safe = raw == null ? "" : raw.replace("\"", "\"\"");
+        return "\"" + safe + "\"";
     }
 }

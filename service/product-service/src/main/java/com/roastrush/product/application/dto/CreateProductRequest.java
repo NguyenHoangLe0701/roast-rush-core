@@ -36,5 +36,7 @@ public class CreateProductRequest {
     private String shortDescription;
     private String thumbnailUrl;
     private java.util.List<String> tastingNotes;
+    private String category;
+    private String supplierName;
 }
 
