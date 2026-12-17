@@ -928,21 +928,17 @@ public class ProductFlashSaleService {
 
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
+            List<List<String>> records = parseCsvRecords(reader);
             boolean headerSeen = false;
             int rowNum = 0;
-            while ((line = reader.readLine()) != null) {
+            for (List<String> cols : records) {
                 rowNum++;
-                if (rowNum == 1 && line.startsWith("\uFEFF")) {
-                    line = line.substring(1);
-                }
-                if (!StringUtils.hasText(line)) {
+                if (cols.isEmpty() || (cols.size() == 1 && !StringUtils.hasText(cols.get(0)))) {
                     continue;
                 }
-                List<String> cols = parseCsvLine(line);
                 if (!headerSeen) {
                     headerSeen = true;
-                    if (!cols.isEmpty() && cols.get(0).trim().equalsIgnoreCase("name")) {
+                    if (cols.get(0).trim().equalsIgnoreCase("name")) {
                         continue;
                     }
                 }
@@ -996,13 +992,15 @@ public class ProductFlashSaleService {
                 try {
                     roastLevel = RoastLevel.valueOf(roastRaw);
                 } catch (IllegalArgumentException ex) {
-                    roastLevel = RoastLevel.MEDIUM;
+                    errors.add("Dòng " + rowNum + ": Giá trị roastLevel \"" + roastRaw + "\" không hợp lệ (hợp lệ: " + Arrays.toString(RoastLevel.values()) + ").");
+                    continue;
                 }
                 ProcessMethod processMethod;
                 try {
                     processMethod = ProcessMethod.valueOf(processRaw);
                 } catch (IllegalArgumentException ex) {
-                    processMethod = ProcessMethod.WASHED;
+                    errors.add("Dòng " + rowNum + ": Giá trị processMethod \"" + processRaw + "\" không hợp lệ (hợp lệ: " + Arrays.toString(ProcessMethod.values()) + ").");
+                    continue;
                 }
 
                 CreateProductRequest req = CreateProductRequest.builder()
@@ -1043,12 +1041,15 @@ public class ProductFlashSaleService {
                 .build();
     }
 
+    private static final String PRODUCT_CSV_HEADER =
+            "name,skuCode,category,supplierName,basePriceVnd,availableStock,originCountry,region,varietal,altitudeMasl,cuppingScore,roastLevel,processMethod,shortDescription,tastingNotes,thumbnailUrl";
+
     @Transactional(readOnly = true)
     public String exportProductsCsv(String keyword, Boolean active) {
         List<ProductEntity> items = productRepository.findAll(Sort.by(Sort.Direction.DESC, "updatedAt"));
         String kw = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase(Locale.ROOT) : "";
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("id,skuCode,name,category,supplierName,originCountry,region,varietal,altitudeMasl,cuppingScore,roastLevel,processMethod,weightGrams,basePriceVnd,availableStock,active,thumbnailUrl\n");
+        sb.append(PRODUCT_CSV_HEADER).append('\n');
         for (ProductEntity p : items) {
             if (active != null && p.isActive() != active) continue;
             if (!kw.isEmpty()) {
@@ -1057,11 +1058,18 @@ public class ProductFlashSaleService {
                         || (p.getSupplierName() != null && p.getSupplierName().toLowerCase(Locale.ROOT).contains(kw));
                 if (!matches) continue;
             }
-            sb.append(csvCell(p.getId())).append(',')
+            String tastingNotesPipe = StringUtils.hasText(p.getTastingNotesCsv())
+                    ? Arrays.stream(p.getTastingNotesCsv().split(","))
+                            .map(String::trim)
+                            .filter(s -> !s.isEmpty())
+                            .collect(java.util.stream.Collectors.joining("|"))
+                    : "";
+            sb.append(csvCell(p.getName())).append(',')
                     .append(csvCell(p.getSkuCode())).append(',')
-                    .append(csvCell(p.getName())).append(',')
                     .append(csvCell(p.getCategory())).append(',')
                     .append(csvCell(p.getSupplierName())).append(',')
+                    .append(p.getBasePriceVnd()).append(',')
+                    .append(p.getAvailableStock()).append(',')
                     .append(csvCell(p.getOriginCountry())).append(',')
                     .append(csvCell(p.getRegion())).append(',')
                     .append(csvCell(p.getVarietal())).append(',')
@@ -1069,10 +1077,8 @@ public class ProductFlashSaleService {
                     .append(p.getCuppingScore()).append(',')
                     .append(csvCell(p.getRoastLevel().name())).append(',')
                     .append(csvCell(p.getProcessMethod().name())).append(',')
-                    .append(p.getWeightGrams()).append(',')
-                    .append(p.getBasePriceVnd()).append(',')
-                    .append(p.getAvailableStock()).append(',')
-                    .append(p.isActive()).append(',')
+                    .append(csvCell(p.getShortDescription())).append(',')
+                    .append(csvCell(tastingNotesPipe)).append(',')
                     .append(csvCell(p.getThumbnailUrl())).append('\n');
         }
         return sb.toString();
@@ -1080,33 +1086,68 @@ public class ProductFlashSaleService {
 
     public String generateImportTemplateCsv() {
         return "\uFEFF"
-                + "name,skuCode,category,supplierName,basePriceVnd,availableStock,originCountry,region,varietal,altitudeMasl,cuppingScore,roastLevel,processMethod,shortDescription,tastingNotes,thumbnailUrl\n"
+                + PRODUCT_CSV_HEADER + "\n"
                 + "\"Costa Rica Tarrazu Honey\",CRI-TARRAZU-250G,SINGLE_ORIGIN,\"Finca La Minita\",540000,30,Costa Rica,Tarrazu,Catuai,\"1,750m\",88.2,MEDIUM_LIGHT,HONEY,\"Vị ngọt mật ong vàng, đào chín và hạt dẻ cười.\",\"Mật ong vàng|Đào chín|Hạt dẻ\",/images/products/colombia-bourbon.jpg\n"
                 + "\"Ấm Rót Cổ Ngỗng Fellow Stagg\",EQP-KETTLE-600,EQUIPMENT,\"Partner Gear VN\",2450000,15,USA,San Francisco,Stainless Steel,N/A,85.0,MEDIUM,WASHED,\"Ấm rót Pour Over kiểm soát dòng chảy chính xác cho Barista.\",\"Dụng cụ|Pour Over\",/images/products/vietnam-caudat.jpg\n";
     }
 
-    private List<String> parseCsvLine(String line) {
-        List<String> cells = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
+    /**
+     * Parses RFC-4180 CSV records, preserving newlines inside quoted fields.
+     */
+    private List<List<String>> parseCsvRecords(BufferedReader reader) throws java.io.IOException {
+        List<List<String>> records = new ArrayList<>();
+        List<String> currentRow = new ArrayList<>();
+        StringBuilder currentCell = new StringBuilder();
         boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
+        boolean firstChar = true;
+        int ch;
+        while ((ch = reader.read()) != -1) {
+            char c = (char) ch;
+            if (firstChar) {
+                firstChar = false;
+                if (c == '\uFEFF') {
+                    continue;
+                }
+            }
             if (c == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    current.append('"');
-                    i++;
+                if (inQuotes) {
+                    reader.mark(1);
+                    int next = reader.read();
+                    if (next == '"') {
+                        currentCell.append('"');
+                    } else {
+                        inQuotes = false;
+                        if (next != -1) {
+                            reader.reset();
+                        }
+                    }
                 } else {
-                    inQuotes = !inQuotes;
+                    inQuotes = true;
                 }
             } else if (c == ',' && !inQuotes) {
-                cells.add(current.toString());
-                current.setLength(0);
+                currentRow.add(currentCell.toString());
+                currentCell.setLength(0);
+            } else if ((c == '\r' || c == '\n') && !inQuotes) {
+                if (c == '\r') {
+                    reader.mark(1);
+                    int next = reader.read();
+                    if (next != '\n' && next != -1) {
+                        reader.reset();
+                    }
+                }
+                currentRow.add(currentCell.toString());
+                currentCell.setLength(0);
+                records.add(currentRow);
+                currentRow = new ArrayList<>();
             } else {
-                current.append(c);
+                currentCell.append(c);
             }
         }
-        cells.add(current.toString());
-        return cells;
+        if (currentCell.length() > 0 || !currentRow.isEmpty()) {
+            currentRow.add(currentCell.toString());
+            records.add(currentRow);
+        }
+        return records;
     }
 
     private String csvCell(String raw) {
