@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test.describe('RoastRush Storefront & Admin E2E', () => {
   test('Storefront loads catalog, search and Flash Sale section', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByText('ROASTRUSH')).toBeVisible();
+    await expect(page.getByRole('banner').getByText('ROASTRUSH')).toBeVisible();
     const searchInput = page.getByPlaceholder(/Tìm hạt/i);
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Geisha');
