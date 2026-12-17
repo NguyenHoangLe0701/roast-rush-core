@@ -134,6 +134,16 @@ public class FlashSaleLuaEngine {
     }
 
     public int getRemainingStock(String flashSaleItemId) {
+        if (redisEnabled) {
+            try {
+                String raw = redisTemplate.opsForValue().get(stockKey(flashSaleItemId));
+                if (raw != null) {
+                    return Math.max(0, Integer.parseInt(raw));
+                }
+            } catch (Exception ex) {
+                log.warn("Redis read failed in getRemainingStock, falling back to local bucket: {}", ex.getMessage());
+            }
+        }
         StockBucket bucket = localBuckets.get(flashSaleItemId);
         if (bucket == null) {
             return 0;

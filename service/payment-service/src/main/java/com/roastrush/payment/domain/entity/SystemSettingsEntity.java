@@ -55,5 +55,9 @@ public class SystemSettingsEntity extends BaseEntity {
     @Column(name = "cod_enabled", nullable = false)
     @Builder.Default
     private boolean codEnabled = true;
+
+    @Column(name = "vietqr_enabled", nullable = false)
+    @Builder.Default
+    private boolean vietqrEnabled = true;
 }
 

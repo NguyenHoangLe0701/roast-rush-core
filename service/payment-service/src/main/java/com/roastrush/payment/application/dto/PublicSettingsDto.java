@@ -15,5 +15,6 @@ public class PublicSettingsDto {
     private boolean vnpayEnabled;
     private boolean momoEnabled;
     private boolean codEnabled;
+    private boolean vietqrEnabled;
 }
 

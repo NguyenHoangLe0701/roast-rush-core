@@ -46,8 +46,22 @@ public class UserProfileController {
     }
 
     @GetMapping("/sessions")
-    public ResponseEntity<ApiResponse<List<UserSessionDto>>> listSessions(Authentication authentication) {
-        return ResponseEntity.ok(ApiResponse.ok(authApplicationService.listActiveSessions(authentication.getName())));
+    public ResponseEntity<ApiResponse<List<UserSessionDto>>> listSessions(
+            Authentication authentication,
+            @RequestHeader(value = "X-Refresh-Token", required = false) String currentRefreshToken
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                authApplicationService.listActiveSessions(authentication.getName(), currentRefreshToken)
+        ));
+    }
+
+    @DeleteMapping("/sessions/others")
+    public ResponseEntity<ApiResponse<Integer>> revokeOtherSessions(
+            Authentication authentication,
+            @RequestHeader(value = "X-Refresh-Token", required = false) String currentRefreshToken
+    ) {
+        int revoked = authApplicationService.revokeOtherSessions(authentication.getName(), currentRefreshToken);
+        return ResponseEntity.ok(ApiResponse.ok("Đã thu hồi " + revoked + " phiên đăng nhập khác.", revoked));
     }
 
     @DeleteMapping("/sessions/{sessionId}")

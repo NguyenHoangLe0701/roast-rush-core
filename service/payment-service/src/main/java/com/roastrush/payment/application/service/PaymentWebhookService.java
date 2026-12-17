@@ -692,6 +692,7 @@ public class PaymentWebhookService {
                 .vnpayEnabled(s.isVnpayEnabled())
                 .momoEnabled(s.isMomoEnabled())
                 .codEnabled(s.isCodEnabled())
+                .vietqrEnabled(s.isVietqrEnabled())
                 .build();
     }
 
@@ -706,6 +707,7 @@ public class PaymentWebhookService {
                 .momoEnabled(s.isMomoEnabled())
                 .momoVerifyHmac(s.isMomoVerifyHmac())
                 .codEnabled(s.isCodEnabled())
+                .vietqrEnabled(s.isVietqrEnabled())
                 .build();
     }
 
@@ -773,13 +775,17 @@ public class PaymentWebhookService {
         if (dto.getCodEnabled() != null) {
             s.setCodEnabled(dto.getCodEnabled());
         }
+        if (dto.getVietqrEnabled() != null) {
+            s.setVietqrEnabled(dto.getVietqrEnabled());
+        }
         systemSettingsRepository.save(s);
 
         String after = "ttl=" + s.getReservationTtlMinutes()
                 + ",freeShip=" + s.getFreeShippingThresholdVnd()
                 + ",vnpay=" + s.isVnpayEnabled()
                 + ",momo=" + s.isMomoEnabled()
-                + ",cod=" + s.isCodEnabled();
+                + ",cod=" + s.isCodEnabled()
+                + ",vietqr=" + s.isVietqrEnabled();
         downstreamSettlementClient.recordAuditLog(
                 actorId,
                 actorEmail,
@@ -798,7 +804,7 @@ public class PaymentWebhookService {
             case VNPAY -> settings.isVnpayEnabled();
             case MOMO -> settings.isMomoEnabled();
             case COD -> settings.isCodEnabled();
-            case VIETQR -> true;
+            case VIETQR -> settings.isVietqrEnabled();
         };
         if (!enabled) {
             throw new AppException(PaymentErrorCode.PAYMENT_PROVIDER_DISABLED);

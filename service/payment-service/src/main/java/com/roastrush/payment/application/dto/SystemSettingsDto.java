@@ -18,5 +18,6 @@ public class SystemSettingsDto {
     private boolean momoEnabled;
     private boolean momoVerifyHmac;
     private Boolean codEnabled;
+    private Boolean vietqrEnabled;
 }
 

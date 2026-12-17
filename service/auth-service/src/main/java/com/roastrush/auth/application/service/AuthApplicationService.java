@@ -138,12 +138,18 @@ public class AuthApplicationService {
 
     @Transactional(readOnly = true)
     public List<UserSessionDto> listActiveSessions(String email) {
+        return listActiveSessions(email, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserSessionDto> listActiveSessions(String email, String rawCurrentRefreshToken) {
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+        String currentHash = StringUtils.hasText(rawCurrentRefreshToken) ? sha256(rawCurrentRefreshToken.trim()) : null;
         return refreshTokenRepository
                 .findByUserIdAndRevokedFalseAndExpiresAtAfterOrderByCreatedAtDesc(user.getId(), Instant.now())
                 .stream()
-                .map(UserSessionDto::from)
+                .map(rt -> UserSessionDto.from(rt, currentHash))
                 .toList();
     }
 
@@ -156,6 +162,24 @@ public class AuthApplicationService {
                         "Không tìm thấy phiên đăng nhập cần thu hồi."));
         session.setRevoked(true);
         refreshTokenRepository.save(session);
+    }
+
+    @Transactional
+    public int revokeOtherSessions(String email, String rawCurrentRefreshToken) {
+        UserEntity user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AppException(AuthErrorCode.AUTH_USER_NOT_FOUND));
+        String currentHash = StringUtils.hasText(rawCurrentRefreshToken) ? sha256(rawCurrentRefreshToken.trim()) : null;
+        List<RefreshTokenEntity> active = refreshTokenRepository
+                .findByUserIdAndRevokedFalseAndExpiresAtAfterOrderByCreatedAtDesc(user.getId(), Instant.now());
+        int count = 0;
+        for (RefreshTokenEntity rt : active) {
+            if (currentHash == null || !currentHash.equals(rt.getTokenHash())) {
+                rt.setRevoked(true);
+                refreshTokenRepository.save(rt);
+                count++;
+            }
+        }
+        return count;
     }
 
     @Transactional

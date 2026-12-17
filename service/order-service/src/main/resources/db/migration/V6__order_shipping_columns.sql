@@ -1,0 +1,6 @@
+ALTER TABLE orders
+    ADD COLUMN province VARCHAR(120) NULL,
+    ADD COLUMN district VARCHAR(120) NULL,
+    ADD COLUMN ward VARCHAR(120) NULL,
+    ADD COLUMN delivery_note VARCHAR(500) NULL;
+
