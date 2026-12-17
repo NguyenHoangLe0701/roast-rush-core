@@ -1,789 +1,795 @@
 {
-  "info": {
-    "_postman_id": "roastrush-01_auth_security-2026",
-    "name": "RoastRush - 01. Auth & Security",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "item": [
-    {
-      "name": "[AUTH-001] Register valid customer",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"QA Customer\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"{{customerPhone}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"defaultAddress\": \"123 Nguyen Hue, Q1, TP.HCM\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200/201 (or 409 if seeded)', () => pm.expect([200,201,409]).to.include(pm.response.code));",
-              "const j = pm.response.json();",
-              "if (j && j.data && j.data.accessToken) pm.environment.set('accessToken', j.data.accessToken);",
-              "if (j && j.data && j.data.refreshToken) pm.environment.set('refreshToken', j.data.refreshToken);",
-              "if (j && j.data && j.data.user && j.data.user.id) pm.environment.set('userId', j.data.user.id);",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-002] Register duplicate email -> 409 Conflict",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Dup User\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Duplicate email -> 409', () => pm.expect(pm.response.code).to.equal(409));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-003] Register invalid email format -> 400",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Bad Email\",\n  \"email\": \"not-an-email@\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Invalid email -> 400', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-004] Register weak password (7 chars) -> 400",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Weak Pass\",\n  \"email\": \"weakpass.qa@roastrush.io\",\n  \"phone\": \"0908123458\",\n  \"password\": \"a1b2c3d\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Password < 8 chars -> 400', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-005] Register missing required fields -> 400",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Missing Fields\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Missing fields -> 400', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-017] Register invalid VN phone (0123456789) -> 400",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Bad Phone\",\n  \"email\": \"badphone.qa@roastrush.io\",\n  \"phone\": \"0123456789\",\n  \"password\": \"{{customerPassword}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Invalid VN phone -> 400', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[SEC-009] Mass assignment role=ADMIN ignored",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/register",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "register"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fullName\": \"Hacker\",\n  \"email\": \"massassign.qa@roastrush.io\",\n  \"phone\": \"0908123459\",\n  \"password\": \"{{customerPassword}}\",\n  \"role\": \"ADMIN\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "const j = pm.response.json(); if (j && j.data && j.data.user) pm.test('Role not ADMIN', () => pm.expect(j.data.user.role).to.not.equal('ADMIN'));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-006] Login valid customer (save tokens)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/login",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "login"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"rememberMe\": true\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Login 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "const j = pm.response.json();",
-              "pm.environment.set('accessToken', j.data.accessToken);",
-              "if (j.data.refreshToken) pm.environment.set('refreshToken', j.data.refreshToken);",
-              "if (j.data.user && j.data.user.id) pm.environment.set('userId', j.data.user.id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-007] Login wrong password -> 401",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/login",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "login"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"WrongPassword999\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Wrong password -> 401', () => pm.expect(pm.response.code).to.equal(401));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-008] Login non-existent email -> 401 generic",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/login",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "login"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"nobody.9999@roastrush.io\",\n  \"password\": \"SomePassword1\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Unknown email -> 401', () => pm.expect(pm.response.code).to.equal(401));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-015] Login email with spaces/uppercase",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/login",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "login"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \" {{customerEmail}} \",\n  \"password\": \"{{customerPassword}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-010] Refresh access token",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/refresh",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "refresh"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Refresh 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "const j = pm.response.json(); if (j && j.data && j.data.accessToken) pm.environment.set('accessToken', j.data.accessToken);",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-019] Get profile (/me)",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/me",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "me"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{accessToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('No password leaked', () => pm.expect(pm.response.text()).to.not.include('passwordHash'));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[SEC-002] Protected endpoint without token -> 401",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/orders/my",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "orders",
-            "my"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Missing token -> 401', () => pm.expect(pm.response.code).to.equal(401));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[SEC-010] Error response hides internal stack trace",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/login",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "login"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{bad-json"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Malformed JSON -> 400 (not 500)', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-021] List active sessions (check isCurrent)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Refresh-Token",
-            "value": "{{refreshToken}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/users/sessions",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "users",
-            "sessions"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{accessToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "const j = pm.response.json();",
-              "pm.test('Sessions list returned', () => pm.expect(j.data).to.be.an('array'));",
-              "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-022] Revoke other active sessions",
-      "request": {
-        "method": "DELETE",
-        "header": [
-          {
-            "key": "X-Refresh-Token",
-            "value": "{{refreshToken}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/users/sessions/others",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "users",
-            "sessions",
-            "others"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{accessToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-023] Revoke non-existent session -> 400/404 (not 500)",
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/users/sessions/non-existent-session-999",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "users",
-            "sessions",
-            "non-existent-session-999"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{accessToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Non-existent session -> 400 or 404', () => pm.expect([400, 404]).to.include(pm.response.code));",
-              "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[AUTH-024] Forgot password / Resend OTP",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "auth",
-            "forgot-password"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
-            ]
-          }
-        }
-      ]
-    }
-  ]
+    "info":  {
+                 "_postman_id":  "roastrush-01_auth_security-2026",
+                 "name":  "RoastRush - 01. Xác thực \u0026 Bảo mật",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "[AUTH-001] Đăng ký tài khoản hợp lệ",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"QA Customer\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"{{customerPhone}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"defaultAddress\": \"123 Nguyen Hue, Q1, TP.HCM\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200/201 (or 409 if seeded)\u0027, () =\u003e pm.expect([200,201,409]).to.include(pm.response.code));",
+                                                                   "const j = pm.response.json();",
+                                                                   "if (j \u0026\u0026 j.data \u0026\u0026 j.data.accessToken) pm.environment.set(\u0027accessToken\u0027, j.data.accessToken);",
+                                                                   "if (j \u0026\u0026 j.data \u0026\u0026 j.data.refreshToken) pm.environment.set(\u0027refreshToken\u0027, j.data.refreshToken);",
+                                                                   "if (j \u0026\u0026 j.data \u0026\u0026 j.data.user \u0026\u0026 j.data.user.id) pm.environment.set(\u0027userId\u0027, j.data.user.id);",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-002] Đăng ký với email đã tồn tại -\u003e 409",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Dup User\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Duplicate email -\u003e 409\u0027, () =\u003e pm.expect(pm.response.code).to.equal(409));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-003] Đăng ký với email sai định dạng -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Bad Email\",\n  \"email\": \"not-an-email@\",\n  \"phone\": \"0908123457\",\n  \"password\": \"{{customerPassword}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Invalid email -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-004] Kiểm tra biên độ dài mật khẩu yếu (7 ký tự) -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Weak Pass\",\n  \"email\": \"weakpass.qa@roastrush.io\",\n  \"phone\": \"0908123458\",\n  \"password\": \"a1b2c3d\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Password \u003c 8 chars -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-005] Đăng ký thiếu trường bắt buộc -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Missing Fields\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Missing fields -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-017] Validate số điện thoại Việt Nam không hợp lệ (0123456789) -\u003e 400",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Bad Phone\",\n  \"email\": \"badphone.qa@roastrush.io\",\n  \"phone\": \"0123456789\",\n  \"password\": \"{{customerPassword}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Invalid VN phone -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-009] Mass assignment: tự gán role=ADMIN khi đăng ký bị bỏ qua",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/register",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "register"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"fullName\": \"Hacker\",\n  \"email\": \"massassign.qa@roastrush.io\",\n  \"phone\": \"0908123459\",\n  \"password\": \"{{customerPassword}}\",\n  \"role\": \"ADMIN\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "const j = pm.response.json(); if (j \u0026\u0026 j.data \u0026\u0026 j.data.user) pm.test(\u0027Role not ADMIN\u0027, () =\u003e pm.expect(j.data.user.role).to.not.equal(\u0027ADMIN\u0027));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-006] Đăng nhập hợp lệ (lưu token)",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"rememberMe\": true\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Login 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json();",
+                                                                   "pm.environment.set(\u0027accessToken\u0027, j.data.accessToken);",
+                                                                   "if (j.data.refreshToken) pm.environment.set(\u0027refreshToken\u0027, j.data.refreshToken);",
+                                                                   "if (j.data.user \u0026\u0026 j.data.user.id) pm.environment.set(\u0027userId\u0027, j.data.user.id);"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-007] Đăng nhập sai mật khẩu -\u003e 401",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"WrongPassword999\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Wrong password -\u003e 401\u0027, () =\u003e pm.expect(pm.response.code).to.equal(401));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-008] Đăng nhập với email không tồn tại -\u003e 401",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"email\": \"nobody.9999@roastrush.io\",\n  \"password\": \"SomePassword1\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Unknown email -\u003e 401\u0027, () =\u003e pm.expect(pm.response.code).to.equal(401));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-015] Đăng nhập email có khoảng trắng đầu/cuối và chữ hoa",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"email\": \" {{customerEmail}} \",\n  \"password\": \"{{customerPassword}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-010] Làm mới access token bằng refresh token hợp lệ",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/refresh",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "refresh"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Refresh 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json(); if (j \u0026\u0026 j.data \u0026\u0026 j.data.accessToken) pm.environment.set(\u0027accessToken\u0027, j.data.accessToken);",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-019] Kiểm tra thông tin hồ sơ \u0026 hạng thành viên (/me)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/me",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "me"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No password leaked\u0027, () =\u003e pm.expect(pm.response.text()).to.not.include(\u0027passwordHash\u0027));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-002] Gọi endpoint yêu cầu đăng nhập khi chưa có token -\u003e 401",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/orders/my",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "orders",
+                                                              "my"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Missing token -\u003e 401\u0027, () =\u003e pm.expect(pm.response.code).to.equal(401));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-010] Phản hồi lỗi không lộ stack trace/thông tin nội bộ",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{bad-json"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Malformed JSON -\u003e 400 (not 500)\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-021] Lấy danh sách phiên đăng nhập đang hoạt động (nhận diện phiên hiện tại)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "X-Refresh-Token",
+                                                        "value":  "{{refreshToken}}"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/users/sessions",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "users",
+                                                              "sessions"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json();",
+                                                                   "pm.test(\u0027Sessions list returned\u0027, () =\u003e pm.expect(j.data).to.be.an(\u0027array\u0027));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-022] Thu hồi các phiên đăng nhập khác trừ phiên hiện tại",
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+                                                    {
+                                                        "key":  "X-Refresh-Token",
+                                                        "value":  "{{refreshToken}}"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/users/sessions/others",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "users",
+                                                              "sessions",
+                                                              "others"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-023] Thu hồi phiên với sessionId không tồn tại -\u003e 400/404",
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/users/sessions/non-existent-session-999",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "users",
+                                                              "sessions",
+                                                              "non-existent-session-999"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Non-existent session -\u003e 400 or 404\u0027, () =\u003e pm.expect([400, 404]).to.include(pm.response.code));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[AUTH-024] Gửi yêu cầu tạo / gửi lại mã OTP quên mật khẩu",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/forgot-password",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "forgot-password"
+                                                          ]
+                                             },
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"email\": \"{{customerEmail}}\"\n}"
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 }
+             ]
 }

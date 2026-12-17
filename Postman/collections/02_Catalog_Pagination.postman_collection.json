@@ -1,433 +1,457 @@
 {
-  "info": {
-    "_postman_id": "roastrush-02_catalog_pagination-2026",
-    "name": "RoastRush - 02. Catalog & Pagination",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "item": [
-    {
-      "name": "[CAT-001] List products (save productId, slug, skuId)",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "const j = pm.response.json();",
-              "if (j.data && j.data.length > 0) { pm.environment.set('productId', j.data[0].id); pm.environment.set('productSlug', j.data[0].slug); if (j.data[0].skus && j.data[0].skus.length > 0) pm.environment.set('skuId', j.data[0].skus[0].id); }"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-002] Get product detail by slug",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products/{{productSlug}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products",
-            "{{productSlug}}"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-003] Non-existent product -> 404",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products/non-existent-slug-999999",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products",
-            "non-existent-slug-999999"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Not found -> 404', () => pm.expect(pm.response.code).to.equal(404));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-004] Search products by keyword",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products?keyword=Geisha",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products"
-          ],
-          "query": [
-            {
-              "key": "keyword",
-              "value": "Geisha"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[SEC-005] SQL Injection on search -> no 500",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products?keyword=' OR '1'='1",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products"
-          ],
-          "query": [
-            {
-              "key": "keyword",
-              "value": "' OR '1'='1"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-005] Pagination abuse (page=-1, size=100000)",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/admin/products?page=-1&size=100000",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "admin",
-            "products"
-          ],
-          "query": [
-            {
-              "key": "page",
-              "value": "-1"
-            },
-            {
-              "key": "size",
-              "value": "100000"
-            }
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{adminToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('No 500 Internal Server Error', function () { pm.expect(pm.response.code).to.not.equal(500); });",
-              "pm.test('No stack trace leaked', function () { const t = pm.response.text(); pm.expect(t).to.not.include('NullPointerException'); pm.expect(t).to.not.include('at com.roastrush'); pm.expect(t).to.not.include('SQLSyntaxErrorException'); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-006] Products include category, supplierName & thumbnailUrl",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/products",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "products"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "const j = pm.response.json();",
-              "pm.test('Has products with category & supplierName', () => {",
-              "  pm.expect(j.data).to.be.an('array').that.is.not.empty;",
-              "  pm.expect(j.data[0]).to.have.property('category');",
-              "  pm.expect(j.data[0]).to.have.property('supplierName');",
-              "  pm.expect(j.data[0].thumbnailUrl).to.be.a('string').and.not.empty;",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-007a] Admin download CSV import template",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/admin/products/import-template",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "admin",
-            "products",
-            "import-template"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{adminToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('Content-Type is CSV', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-007b] Admin export products CSV",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/admin/products/export",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "admin",
-            "products",
-            "export"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{adminToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status 200', () => pm.expect(pm.response.code).to.equal(200));",
-              "pm.test('Content-Type is CSV', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-008] Customer blocked from exporting products CSV -> 403",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/admin/products/export",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "admin",
-            "products",
-            "export"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{accessToken}}",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Customer blocked -> 403', () => pm.expect(pm.response.code).to.equal(403));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "[CAT-009] Admin import CSV missing file -> 400 (not 500)",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/admin/products/import",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "admin",
-            "products",
-            "import"
-          ]
-        },
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{adminToken}}",
-              "type": "string"
-            }
-          ]
-        },
-        "body": {
-          "mode": "formdata",
-          "formdata": []
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Missing file -> 400', () => pm.expect(pm.response.code).to.equal(400));",
-              "pm.test('No 500 Internal Server Error', () => pm.expect(pm.response.code).to.not.equal(500));"
-            ]
-          }
-        }
-      ]
-    }
-  ]
+    "info":  {
+                 "_postman_id":  "roastrush-02_catalog_pagination-2026",
+                 "name":  "RoastRush - 02. Sản phẩm \u0026 Phân trang",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "[CAT-001] Lấy danh sách sản phẩm (lưu productId, slug, skuId)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json();",
+                                                                   "if (j.data \u0026\u0026 j.data.length \u003e 0) { pm.environment.set(\u0027productId\u0027, j.data[0].id); pm.environment.set(\u0027productSlug\u0027, j.data[0].slug); if (j.data[0].skus \u0026\u0026 j.data[0].skus.length \u003e 0) pm.environment.set(\u0027skuId\u0027, j.data[0].skus[0].id); }"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-002] Xem chi tiết sản phẩm hợp lệ theo slug",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products/{{productSlug}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products",
+                                                              "{{productSlug}}"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-003] Xem chi tiết sản phẩm không tồn tại -\u003e 404",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products/non-existent-slug-999999",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products",
+                                                              "non-existent-slug-999999"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Not found -\u003e 404\u0027, () =\u003e pm.expect(pm.response.code).to.equal(404));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-004] Tìm kiếm sản phẩm theo từ khóa",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products?keyword=Geisha",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "keyword",
+                                                                   "value":  "Geisha"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[SEC-005] SQL Injection ở tham số tìm kiếm -\u003e không lỗi 500",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products?keyword=\u0027 OR \u00271\u0027=\u00271",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "keyword",
+                                                                   "value":  "\u0027 OR \u00271\u0027=\u00271"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-005] Phân trang biên âm / quá lớn (page=-1, size=100000)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/admin/products?page=-1\u0026size=100000",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "admin",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "page",
+                                                                   "value":  "-1"
+                                                               },
+                                                               {
+                                                                   "key":  "size",
+                                                                   "value":  "100000"
+                                                               }
+                                                           ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{adminToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, function () { pm.expect(pm.response.code).to.not.equal(500); });",
+                                                                   "pm.test(\u0027No stack trace leaked\u0027, function () { const t = pm.response.text(); pm.expect(t).to.not.include(\u0027NullPointerException\u0027); pm.expect(t).to.not.include(\u0027at com.roastrush\u0027); pm.expect(t).to.not.include(\u0027SQLSyntaxErrorException\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-006] Danh sách sản phẩm trả về đủ category, supplierName và thumbnailUrl",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/products",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "products"
+                                                          ]
+                                             }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "const j = pm.response.json();",
+                                                                   "pm.test(\u0027Has products with category \u0026 supplierName\u0027, () =\u003e {",
+                                                                   "  pm.expect(j.data).to.be.an(\u0027array\u0027).that.is.not.empty;",
+                                                                   "  pm.expect(j.data[0]).to.have.property(\u0027category\u0027);",
+                                                                   "  pm.expect(j.data[0]).to.have.property(\u0027supplierName\u0027);",
+                                                                   "  pm.expect(j.data[0].thumbnailUrl).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "});"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-007a] Admin tải file CSV mẫu (Import Template)",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/admin/products/import-template",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "admin",
+                                                              "products",
+                                                              "import-template"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{adminToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027Content-Type is CSV\u0027, () =\u003e pm.expect(pm.response.headers.get(\u0027Content-Type\u0027)).to.include(\u0027text/csv\u0027));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-007b] Admin xuất (Export) danh sách sản phẩm CSV",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/admin/products/export",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "admin",
+                                                              "products",
+                                                              "export"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{adminToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status 200\u0027, () =\u003e pm.expect(pm.response.code).to.equal(200));",
+                                                                   "pm.test(\u0027Content-Type is CSV\u0027, () =\u003e pm.expect(pm.response.headers.get(\u0027Content-Type\u0027)).to.include(\u0027text/csv\u0027));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-008] Customer bị chặn khi gọi API Export CSV sản phẩm -\u003e 403",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/admin/products/export",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "admin",
+                                                              "products",
+                                                              "export"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{accessToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Customer blocked -\u003e 403\u0027, () =\u003e pm.expect(pm.response.code).to.equal(403));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "[CAT-009] Admin Import CSV thiếu file -\u003e 400 (không lỗi 500)",
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/admin/products/import",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "admin",
+                                                              "products",
+                                                              "import"
+                                                          ]
+                                             },
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{adminToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "body":  {
+                                                  "mode":  "formdata",
+                                                  "formdata":  [
+
+                                                               ]
+                                              }
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Missing file -\u003e 400\u0027, () =\u003e pm.expect(pm.response.code).to.equal(400));",
+                                                                   "pm.test(\u0027No 500 Internal Server Error\u0027, () =\u003e pm.expect(pm.response.code).to.not.equal(500));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 }
+             ]
 }
