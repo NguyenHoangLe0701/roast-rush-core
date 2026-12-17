@@ -17,3 +17,4 @@
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability, please **do not** open a public issue. Report it privately to the repository maintainer with reproduction steps and impact details so it can be patched promptly.
+

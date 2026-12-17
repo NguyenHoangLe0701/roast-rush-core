@@ -89,3 +89,4 @@ flowchart TB
 - **Fault Tolerance**: Resilience4j `@CircuitBreaker` + HTTP timeouts on inter-service clients (`ProductServiceClient`, `DownstreamSettlementClient`).
 - **Observability**: Micrometer Tracing Brave (`traceId`, `spanId`), Logback JSON logs via `logstash-logback-encoder` on `mysql`/`prod` profiles, `/actuator/prometheus` on all 5 services, and Prometheus alert rules (`RoastRushServiceDown`, `RoastRushHigh5xxRate`, `RoastRushHighP95Latency`, `RoastRushHikariPoolExhausted`).
 - **Zero-Downtime & DR**: `server.shutdown: graceful` (`30s`), liveness/readiness probes, hardened non-root Docker images with `HEALTHCHECK`, Caddy automatic HTTPS (`infra/caddy/Caddyfile`), and `infra/scripts/backup-mysql.sh` / `restore-mysql.sh`.
+

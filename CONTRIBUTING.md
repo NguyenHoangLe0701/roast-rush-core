@@ -27,3 +27,4 @@ We follow Conventional Commits (e.g., `feat(scope): ...`, `fix(scope): ...`, `ch
 - [ ] No secrets, API keys, or `.env` files committed (validated by Gitleaks).
 - [ ] All backend unit/integration tests and frontend builds pass.
 - [ ] Database schema changes include a new Flyway migration script (`V*__*.sql`).
+
