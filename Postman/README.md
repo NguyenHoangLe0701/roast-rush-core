@@ -31,3 +31,15 @@ npx newman run Postman/collections/01_Auth_Security.postman_collection.json -e P
 ```
 
 > Lưu ý: Các test case **Concurrency** bắn 100 request đồng thời (`FLASH-008`, `PAY-008`) và **Fault Injection** (`FLASH-020`, `FLASH-021`) nên chạy bằng **JUnit 5** và **k6** (trong thư mục `k6/`).
+
+---
+
+## 4. Kết quả thực thi thực tế (Postman Runner Showcase)
+
+> *(Ghi chú: Thả 2 ảnh chụp Postman vào `docs/assets/qa-showcase/` theo đúng tên file bên dưới để GitHub tự hiển thị)*
+
+| Collection Runner (7 Suites) | Automated Assertions (`pm.test`) |
+| :---: | :---: |
+| ![Postman Runner](../docs/assets/qa-showcase/postman-runner.png) | ![Postman Assertions](../docs/assets/qa-showcase/postman-assertions.png) |
+| *Chạy tự động 92 requests qua 7 collections trên Docker Local* | *Kiểm tra HTTP status, cấu trúc JSON, RBAC & chữ ký HMAC* |
+
