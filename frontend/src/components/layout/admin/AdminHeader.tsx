@@ -205,6 +205,12 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const currentMeta = TAB_LABELS[activeTab];
   const displayName = currentUser?.fullName || 'Quản Trị Viên';
   const displayEmail = currentUser?.email || 'admin@roastrush.vn';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('') || 'AD';
 
   return (
     <div
@@ -254,7 +260,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           type="button"
           onClick={onSyncData}
           disabled={isSyncing}
-          className={`hidden xl:inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-bold transition shadow-sm shrink-0 ${
+          className={`hidden sm:inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-bold transition shadow-sm shrink-0 ${
             isBackendConnected
               ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
               : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
@@ -346,7 +352,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             className="h-10 flex items-center gap-2.5 pl-1.5 pr-2.5 rounded-xl hover:bg-stone-100 border border-transparent hover:border-stone-200 transition"
           >
             <div className="w-7 h-7 rounded-lg bg-amber-800 text-white font-bold text-xs flex items-center justify-center shadow-sm shrink-0">
-              AD
+              {initials}
             </div>
             <div className="text-left hidden sm:block">
               <div className="text-xs font-bold text-stone-900 leading-tight flex items-center gap-1 whitespace-nowrap">

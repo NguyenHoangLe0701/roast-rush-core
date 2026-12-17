@@ -79,6 +79,9 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
   const [newStock, setNewStock] = useState('30');
   const [newDesc, setNewDesc] = useState('Hương hoa nhài, đào trắng và cam Bergamot thanh khiết.');
   const [newNotes, setNewNotes] = useState('Jasmine, Peach, Bergamot');
+  const [newRoast, setNewRoast] = useState<RoastLevel>(RoastLevel.LIGHT);
+  const [newProcess, setNewProcess] = useState<ProcessMethod>(ProcessMethod.WASHED);
+  const [newProductSkuCode, setNewProductSkuCode] = useState('');
   const [newThumbnailUrl, setNewThumbnailUrl] = useState('');
   const [isUploadingNewImg, setIsUploadingNewImg] = useState(false);
 
@@ -235,10 +238,14 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
       availableStock: Number.isNaN(parseInt(newStock, 10)) ? 25 : Math.max(0, parseInt(newStock, 10)),
       shortDescription: newDesc.trim(),
       tastingNotes: newNotes.split(',').map((s) => s.trim()).filter(Boolean),
+      roastLevel: newRoast,
+      processMethod: newProcess,
+      skuCode: newProductSkuCode.trim() || undefined,
       thumbnailUrl: newThumbnailUrl.trim(),
     });
     if (!ok) return;
     setNewName('');
+    setNewProductSkuCode('');
     setNewThumbnailUrl('');
     setShowAddModal(false);
     syncAfterChange();
@@ -479,6 +486,34 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Hoa nhài, Cam Bergamot, Mật ong"
                   className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Mức rang (Roast Level)</label>
+                <CustomDropdown
+                  value={newRoast}
+                  options={ROAST_LEVEL_OPTIONS}
+                  onChange={setNewRoast}
+                  buttonClassName="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Phương pháp sơ chế</label>
+                <CustomDropdown
+                  value={newProcess}
+                  options={PROCESS_METHOD_OPTIONS}
+                  onChange={setNewProcess}
+                  buttonClassName="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Mã SKU (tuỳ chọn)</label>
+                <input
+                  type="text"
+                  value={newProductSkuCode}
+                  onChange={(e) => setNewProductSkuCode(e.target.value.toUpperCase())}
+                  placeholder="Tự sinh nếu để trống"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white font-mono uppercase"
                 />
               </div>
             </div>

@@ -13,7 +13,10 @@ const TARGET_TYPE_FILTERS = [
   { id: 'ORDER', label: 'Đơn hàng' },
   { id: 'PRODUCT', label: 'Sản phẩm & SKU' },
   { id: 'FLASH_SALE', label: 'Flash Sale' },
+  { id: 'VOUCHER', label: 'Mã giảm giá' },
+  { id: 'REVIEW', label: 'Đánh giá' },
   { id: 'PAYMENT', label: 'Thanh toán / Hoàn tiền' },
+  { id: 'PAYMENT_OUTBOX', label: 'Outbox' },
   { id: 'CUSTOMER', label: 'Khách hàng' },
   { id: 'RESERVATION', label: 'Giữ chỗ 15p' },
   { id: 'SETTINGS', label: 'Cấu hình' },
@@ -21,6 +24,7 @@ const TARGET_TYPE_FILTERS = [
 
 export const AdminAuditLogsTab: React.FC<AdminAuditLogsTabProps> = ({ searchKeyword }) => {
   const [targetTypeFilter, setTargetTypeFilter] = useState<string>('ALL');
+  const [actionFilter, setActionFilter] = useState<string>('');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [logs, setLogs] = useState<AdminAuditLogDto[]>([]);
@@ -32,7 +36,7 @@ export const AdminAuditLogsTab: React.FC<AdminAuditLogsTabProps> = ({ searchKeyw
 
   useEffect(() => {
     setPage(0);
-  }, [debouncedKeyword, targetTypeFilter, pageSize]);
+  }, [debouncedKeyword, targetTypeFilter, actionFilter, pageSize]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +47,7 @@ export const AdminAuditLogsTab: React.FC<AdminAuditLogsTabProps> = ({ searchKeyw
         size: pageSize,
         keyword: debouncedKeyword,
         targetType: targetTypeFilter,
+        action: actionFilter.trim() || undefined,
       })
       .then((res) => {
         if (!cancelled && res.success && res.data) {
@@ -62,7 +67,7 @@ export const AdminAuditLogsTab: React.FC<AdminAuditLogsTabProps> = ({ searchKeyw
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, debouncedKeyword, targetTypeFilter, reloadTick]);
+  }, [page, pageSize, debouncedKeyword, targetTypeFilter, actionFilter, reloadTick]);
 
   return (
     <>
@@ -93,24 +98,33 @@ export const AdminAuditLogsTab: React.FC<AdminAuditLogsTabProps> = ({ searchKeyw
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {TARGET_TYPE_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setTargetTypeFilter(f.id);
-                setPage(0);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                targetTypeFilter === f.id
-                  ? 'bg-amber-800 text-white'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {TARGET_TYPE_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => {
+                  setTargetTypeFilter(f.id);
+                  setPage(0);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  targetTypeFilter === f.id
+                    ? 'bg-amber-800 text-white'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            placeholder="Lọc action (VD: REFUND, UPDATE...)"
+            className="h-8 px-3 rounded-lg border border-stone-200 text-xs text-stone-700 w-52 focus:outline-none focus:border-amber-800"
+          />
         </div>
 
         <div className="overflow-x-auto">

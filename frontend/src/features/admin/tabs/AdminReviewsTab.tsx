@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Mail, MessageSquare, Star, Trash2 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { useDebounce } from '../../../hooks/useDebounce';
+import { PaginationBar } from '../../../components/common/PaginationBar';
 import { adminApi, AdminReviewDto } from '../api/admin.api';
 
 interface AdminReviewsTabProps {
@@ -18,7 +19,13 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({ searchKeyword 
   >([]);
   const [isLoading, setIsLoading] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [page, setPage] = useState(0);
+  const pageSize = 8;
   const debouncedKeyword = useDebounce(searchKeyword, 300);
+
+  useEffect(() => {
+    setPage(0);
+  }, [subTab, debouncedKeyword, ratingFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +147,9 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({ searchKeyword 
             </div>
           ) : (
             <div className="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden">
-              {reviews.map((rev) => (
+              {reviews
+                .slice(page * pageSize, page * pageSize + pageSize)
+                .map((rev) => (
                 <div
                   key={rev.id}
                   className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-stone-50/70"
@@ -177,8 +186,17 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({ searchKeyword 
               ))}
             </div>
           )}
+          {reviews.length > pageSize && (
+            <PaginationBar
+              page={page}
+              totalElements={reviews.length}
+              size={pageSize}
+              onPageChange={setPage}
+            />
+          )}
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="overflow-x-auto border border-stone-200 rounded-2xl">
           <table className="w-full text-left text-xs">
             <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 uppercase text-[11px]">
@@ -202,7 +220,9 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({ searchKeyword 
                   </td>
                 </tr>
               ) : (
-                subscribers.map((sub) => (
+                subscribers
+                  .slice(page * pageSize, page * pageSize + pageSize)
+                  .map((sub) => (
                   <tr key={sub.id} className="hover:bg-stone-50/70">
                     <td className="py-3 px-4 font-mono text-stone-500">{sub.id}</td>
                     <td className="py-3 px-4 font-bold text-stone-900">{sub.email}</td>
@@ -215,6 +235,15 @@ export const AdminReviewsTab: React.FC<AdminReviewsTabProps> = ({ searchKeyword 
             </tbody>
           </table>
         </div>
+        {subscribers.length > pageSize && (
+          <PaginationBar
+            page={page}
+            totalElements={subscribers.length}
+            size={pageSize}
+            onPageChange={setPage}
+          />
+        )}
+      </div>
       )}
     </div>
   );

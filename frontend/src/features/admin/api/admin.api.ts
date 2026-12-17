@@ -195,6 +195,7 @@ export interface PublicSettingsDto {
   vnpayEnabled: boolean;
   momoEnabled: boolean;
   codEnabled?: boolean;
+  vietqrEnabled?: boolean;
 }
 
 export interface SystemSettingsDto extends PublicSettingsDto {
@@ -872,6 +873,7 @@ export const adminApi = {
     momoEnabled: boolean;
     momoVerifyHmac: boolean;
     codEnabled?: boolean;
+    vietqrEnabled?: boolean;
   }): Promise<ApiResponse<SystemSettingsDto>> => {
     const { data } = await axiosClient.put<ApiResponse<SystemSettingsDto>>('/admin/settings', payload);
     return data;

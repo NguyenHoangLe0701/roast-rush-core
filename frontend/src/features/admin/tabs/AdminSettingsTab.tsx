@@ -11,8 +11,9 @@ import {
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../utils/format';
 
-export const AdminSettingsTab: React.FC = () => {
+export const AdminSettingsTab: React.FC<{ searchKeyword?: string }> = ({ searchKeyword = '' }) => {
   const { systemSettings, updateSystemSettings } = useRoastRush();
+  const normalizedKw = searchKeyword.trim().toLowerCase();
 
   const [ttlMinutes, setTtlMinutes] = useState<number>(systemSettings.reservationTtlMinutes);
   const [freeShipThreshold, setFreeShipThreshold] = useState<number>(
@@ -260,7 +261,7 @@ export const AdminSettingsTab: React.FC = () => {
             </div>
           </div>
 
-          {/* COD Block */}
+          {/* COD & VietQR Blocks */}
           <div className="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 flex items-center justify-between">
             <div>
               <div className="text-sm font-bold text-stone-900">Thanh toán khi nhận hàng (COD)</div>
@@ -290,6 +291,41 @@ export const AdminSettingsTab: React.FC = () => {
               {systemSettings.codEnabled !== false ? 'Đang bật' : 'Đang tắt'}
             </button>
           </div>
+
+          <div className="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold text-stone-900">Chuyển khoản VietQR Tự động</div>
+              <div className="text-xs text-stone-500">
+                Hiển thị mã QR ngân hàng &amp; đối soát tự động qua SePay/VietQR Webhook
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={async () => {
+                setIsSaving(true);
+                try {
+                  const next = !(systemSettings.vietqrEnabled !== false);
+                  const ok = await updateSystemSettings({ vietqrEnabled: next });
+                  if (ok) showNotice(`Đã ${next ? 'bật' : 'tắt'} phương thức chuyển khoản VietQR.`);
+                } finally {
+                  setIsSaving(false);
+                }
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors disabled:opacity-50 ${
+                systemSettings.vietqrEnabled !== false
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-stone-200 text-stone-600'
+              }`}
+            >
+              {systemSettings.vietqrEnabled !== false ? 'Đang bật' : 'Đang tắt'}
+            </button>
+          </div>
+          {normalizedKw && (
+            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Đang lọc gợi ý cấu hình theo từ khóa: <strong>{searchKeyword}</strong>
+            </div>
+          )}
         </div>
       </div>
     </div>

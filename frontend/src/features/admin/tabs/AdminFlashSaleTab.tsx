@@ -64,6 +64,7 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
   // Flash Sale Campaign Lifecycle State
   const [campaigns, setCampaigns] = useState<FlashSaleCampaign[]>([]);
   const [showCampaignForm, setShowCampaignForm] = useState(false);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>('');
   const [campTitle, setCampTitle] = useState('');
   const [campStartLocal, setCampStartLocal] = useState(() =>
     toLocalDatetimeInput(Date.now() + 60 * 60 * 1000)
@@ -208,9 +209,13 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
     }
   };
 
+  const selectedCampaign = campaigns.find((c) => c.id === selectedCampaignId) || null;
+  const displayedItems = selectedCampaign ? selectedCampaign.items : filteredFlashSaleItems;
+
   const handleAddFlashSaleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await createNewFlashSaleItem({
+      campaignId: selectedCampaign?.id || campaign.id,
       productId: fsProductId,
       salePriceVnd: parseInt(fsSalePrice, 10) || 350000,
       totalAllocatedStock: parseInt(fsAllocatedStock, 10) || 30,
@@ -318,20 +323,36 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
               className="p-4 rounded-xl border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <div className="font-bold text-stone-900 truncate">{c.title}</div>
+                <div className="font-bold text-stone-900 truncate flex items-center gap-2">
+                  <span>{c.title}</span>
+                  {selectedCampaignId === c.id && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                      Đang chọn
+                    </span>
+                  )}
+                </div>
                 <div className="text-[11px] text-stone-500 mt-0.5">
                   {new Date(c.startTime).toLocaleString('vi-VN')} →{' '}
                   {new Date(c.endTime).toLocaleString('vi-VN')} ({c.items.length} sản phẩm)
                 </div>
               </div>
-              <CustomDropdown
-                value={c.status}
-                options={CAMPAIGN_STATUS_OPTIONS}
-                onChange={(val) => void handleUpdateCampaignStatus(c.id, val)}
-                align="right"
-                className="w-48 shrink-0"
-                buttonClassName="h-8 px-2.5 rounded-lg text-[11px] font-bold bg-white"
-              />
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCampaignId(c.id)}
+                  className="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:border-amber-800 text-[11px] font-bold text-stone-700 transition"
+                >
+                  Quản lý món
+                </button>
+                <CustomDropdown
+                  value={c.status}
+                  options={CAMPAIGN_STATUS_OPTIONS}
+                  onChange={(val) => void handleUpdateCampaignStatus(c.id, val)}
+                  align="right"
+                  className="w-48 shrink-0"
+                  buttonClassName="h-8 px-2.5 rounded-lg text-[11px] font-bold bg-white"
+                />
+              </div>
             </div>
           ))}
         </div>
@@ -341,7 +362,9 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
       <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-stone-900">{campaign.title}</h2>
+            <h2 className="text-base font-bold text-stone-900">
+              {selectedCampaign ? selectedCampaign.title : campaign.title}
+            </h2>
             <p className="text-xs text-stone-500">
               Điều phối giá Flash Sale, hạn mức mỗi khách và đồng bộ tồn kho từ MySQL lên Redis
             </p>
@@ -464,14 +487,14 @@ export const AdminFlashSaleTab: React.FC<AdminFlashSaleTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {filteredFlashSaleItems.length === 0 ? (
+              {displayedItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-stone-400">
                     Chưa có sản phẩm Flash Sale nào phù hợp.
                   </td>
                 </tr>
               ) : (
-                filteredFlashSaleItems.map((item) => (
+                displayedItems.map((item) => (
                 <tr key={item.id} className="hover:bg-stone-50">
                   <td className="py-4 font-mono font-semibold text-stone-700">{item.skuCode}</td>
                   <td className="py-4 font-bold text-stone-900">{item.productName}</td>

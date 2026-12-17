@@ -3,6 +3,7 @@ import { Calendar, Edit3, Plus, Power, Tag, Trash2 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
 import { formatVnd } from '../../../utils/format';
 import { CustomDropdown, DropdownOption } from '../../../components/common/CustomDropdown';
+import { PaginationBar } from '../../../components/common/PaginationBar';
 import { adminApi, AdminVoucherDto } from '../api/admin.api';
 
 const DISCOUNT_TYPE_OPTIONS: DropdownOption<'FIXED' | 'PERCENT'>[] = [
@@ -26,12 +27,18 @@ const toIsoOrNull = (localVal: string): string | null => {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
 
-export const AdminVouchersTab: React.FC = () => {
+export const AdminVouchersTab: React.FC<{ searchKeyword?: string }> = ({ searchKeyword = '' }) => {
   const { reloadStorefrontData, deleteVoucher, showToast } = useRoastRush();
 
   const [adminVouchers, setAdminVouchers] = useState<AdminVoucherDto[]>([]);
+  const [page, setPage] = useState(0);
+  const pageSize = 8;
   const [isLoading, setIsLoading] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    setPage(0);
+  }, [searchKeyword]);
 
   const [showForm, setShowForm] = useState(false);
   const [editingCode, setEditingCode] = useState<string | null>(null);
@@ -364,9 +371,25 @@ export const AdminVouchersTab: React.FC = () => {
 
       {isLoading ? (
         <div className="py-10 text-center text-xs text-stone-400">Đang tải danh sách Voucher...</div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {adminVouchers.map((v) => {
+      ) : (() => {
+        const kw = searchKeyword.trim().toLowerCase();
+        const filteredVouchers = kw
+          ? adminVouchers.filter(
+              (v) =>
+                v.code.toLowerCase().includes(kw) ||
+                v.description.toLowerCase().includes(kw)
+            )
+          : adminVouchers;
+        const totalPages = Math.max(1, Math.ceil(filteredVouchers.length / pageSize));
+        const safePage = Math.min(page, totalPages - 1);
+        const pagedVouchers = filteredVouchers.slice(
+          safePage * pageSize,
+          safePage * pageSize + pageSize
+        );
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {pagedVouchers.map((v) => {
             const badge = getVoucherBadge(v);
             const used = v.usedCount ?? 0;
             const limit = v.usageLimit ?? null;
@@ -460,8 +483,18 @@ export const AdminVouchersTab: React.FC = () => {
               </div>
             );
           })}
-        </div>
-      )}
+            </div>
+            {filteredVouchers.length > pageSize && (
+              <PaginationBar
+                page={safePage}
+                totalElements={filteredVouchers.length}
+                size={pageSize}
+                onPageChange={setPage}
+              />
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

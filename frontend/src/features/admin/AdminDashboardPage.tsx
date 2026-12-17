@@ -145,7 +145,7 @@ export const AdminDashboardPage: React.FC = () => {
         <AdminPaymentsTab searchKeyword={searchKeyword} />
       )}
 
-      {adminActiveTab === 'VOUCHERS' && <AdminVouchersTab />}
+      {adminActiveTab === 'VOUCHERS' && <AdminVouchersTab searchKeyword={searchKeyword} />}
 
       {adminActiveTab === 'CUSTOMERS' && (
         <AdminCustomersTab
@@ -162,7 +162,7 @@ export const AdminDashboardPage: React.FC = () => {
         <AdminAuditLogsTab searchKeyword={searchKeyword} />
       )}
 
-      {adminActiveTab === 'SETTINGS' && <AdminSettingsTab />}
+      {adminActiveTab === 'SETTINGS' && <AdminSettingsTab searchKeyword={searchKeyword} />}
 
       {/* =====================================================================
           ORDER DETAIL MODAL FOR ADMIN

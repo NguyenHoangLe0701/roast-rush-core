@@ -166,14 +166,12 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
 
   const customerOrders = useMemo(() => {
     if (!activeModalCustomer) return [];
-    const nameLower = activeModalCustomer.name.trim().toLowerCase();
+    const byUserId = orderHistory.filter((o) => o.userId === activeModalCustomer.id);
+    if (byUserId.length > 0) return byUserId;
     const phoneTrim = activeModalCustomer.phone.trim();
-    return orderHistory.filter((o) => {
-      const samePhone = phoneTrim && o.shippingAddress.recipientPhone.trim() === phoneTrim;
-      const sameName =
-        nameLower && o.shippingAddress.recipientName.trim().toLowerCase() === nameLower;
-      return Boolean(samePhone || sameName);
-    });
+    return orderHistory.filter(
+      (o) => phoneTrim && o.shippingAddress.recipientPhone.trim() === phoneTrim
+    );
   }, [activeModalCustomer, orderHistory]);
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
