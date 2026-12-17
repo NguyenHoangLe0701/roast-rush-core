@@ -55,11 +55,14 @@ const ROAST_FILTER_OPTIONS: DropdownOption<'ALL' | RoastLevel>[] = [
   { value: RoastLevel.LIGHT, label: 'Light Roast (Pour Over)' },
   { value: RoastLevel.MEDIUM_LIGHT, label: 'Medium-Light Roast' },
   { value: RoastLevel.MEDIUM, label: 'Medium Roast (Cân bằng)' },
+  { value: RoastLevel.MEDIUM_DARK, label: 'Medium-Dark Roast' },
+  { value: RoastLevel.DARK, label: 'Dark Roast (Espresso đậm)' },
 ];
 
 const PROCESS_FILTER_OPTIONS: DropdownOption<'ALL' | ProcessMethod>[] = [
   { value: 'ALL', label: 'Sơ chế: Tất cả' },
   { value: ProcessMethod.WASHED, label: 'Washed (Ướt truyền thống)' },
+  { value: ProcessMethod.NATURAL, label: 'Natural (Phơi tự nhiên)' },
   { value: ProcessMethod.ANAEROBIC_FERMENTATION, label: 'Anaerobic (Yếm khí 96h)' },
   { value: ProcessMethod.CARBONIC_MACERATION, label: 'Carbonic Maceration' },
   { value: ProcessMethod.HONEY, label: 'Honey Process (Mật ong)' },
@@ -219,7 +222,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 };
 
 export const CatalogSection: React.FC = () => {
-  const { products, searchQuery, storefrontLoading, storefrontError, reloadStorefrontData } = useRoastRush();
+  const { products, searchQuery, catalogPreset, storefrontLoading, storefrontError, reloadStorefrontData } = useRoastRush();
   const [selectedOrigin, setSelectedOrigin] = useState<string>('ALL');
   const [selectedRoast, setSelectedRoast] = useState<'ALL' | RoastLevel>('ALL');
   const [selectedProcess, setSelectedProcess] = useState<'ALL' | ProcessMethod>('ALL');
@@ -228,6 +231,13 @@ export const CatalogSection: React.FC = () => {
   const [sortBy, setSortBy] = useState<'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'SCA_DESC'>('DEFAULT');
   const [page, setPage] = useState(0);
   const catalogPageSize = 6;
+
+  useEffect(() => {
+    if (!catalogPreset) return;
+    setSelectedOrigin(catalogPreset.originCountry || 'ALL');
+    setSelectedRoast(catalogPreset.roastLevel || 'ALL');
+    setSelectedProcess(catalogPreset.processMethod || 'ALL');
+  }, [catalogPreset]);
 
   const activeProducts = useMemo(() => products.filter((p) => p.active !== false), [products]);
 

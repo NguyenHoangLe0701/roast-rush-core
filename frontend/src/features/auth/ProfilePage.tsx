@@ -98,9 +98,19 @@ export const ProfilePage: React.FC = () => {
     try {
       await authApi.revokeSessionApi(sessionId);
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      showToast('warn', 'Đã thu hồi phiên đăng nhập của thiết bị.');
+      showToast('success', 'Đã thu hồi phiên đăng nhập trên thiết bị.');
     } catch {
       showToast('error', 'Không thể thu hồi phiên đăng nhập.');
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    try {
+      const res = await authApi.revokeOtherSessionsApi();
+      await loadSessions();
+      showToast('success', `Đã đăng xuất khỏi ${res.data ?? 0} thiết bị khác.`);
+    } catch {
+      showToast('error', 'Không thể thu hồi các phiên đăng nhập khác.');
     }
   };
 
@@ -689,7 +699,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Active Sessions Security Card */}
           <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
                   <Monitor className="w-4 h-4 text-amber-800" />
@@ -699,6 +709,15 @@ export const ProfilePage: React.FC = () => {
                   Kiểm soát các thiết bị đang giữ Refresh Token và thu hồi từ xa nếu nghi ngờ bất thường
                 </p>
               </div>
+              {sessions.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => void handleRevokeOtherSessions()}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                >
+                  Đăng xuất tất cả thiết bị khác
+                </button>
+              )}
             </div>
 
             {isLoadingSessions ? (
@@ -715,7 +734,14 @@ export const ProfilePage: React.FC = () => {
                     className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-0.5 min-w-0">
-                      <div className="text-xs font-bold text-stone-900 truncate">{s.userAgent}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-stone-900 truncate">{s.userAgent}</span>
+                        {s.currentSession && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+                            Thiết bị hiện tại
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-stone-500">
                         IP: <strong className="font-mono text-stone-700">{s.ipAddress}</strong>
                         {s.createdAt && ` • Đăng nhập: ${new Date(s.createdAt).toLocaleString('vi-VN')}`}

@@ -33,10 +33,17 @@ export const LoginPage: React.FC = () => {
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetConfirmPassword, setResetConfirmPassword] = useState('');
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [forgotFeedback, setForgotFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  React.useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,14 +66,14 @@ export const LoginPage: React.FC = () => {
     setIsForgotOpen(true);
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const triggerSendOtp = async () => {
     if (!forgotEmail.trim() || forgotSubmitting) return;
     setForgotSubmitting(true);
     setForgotFeedback(null);
     try {
       const res = await authApi.forgotPasswordApi(forgotEmail.trim());
       setForgotStep('OTP');
+      setResendCooldown(30);
       setForgotFeedback({
         type: 'success',
         text:
@@ -82,6 +89,11 @@ export const LoginPage: React.FC = () => {
     } finally {
       setForgotSubmitting(false);
     }
+  };
+
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await triggerSendOtp();
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -439,13 +451,11 @@ export const LoginPage: React.FC = () => {
                   <div className="flex items-center justify-between pt-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setForgotStep('EMAIL');
-                        setForgotFeedback(null);
-                      }}
-                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 hover:underline"
+                      disabled={resendCooldown > 0 || forgotSubmitting}
+                      onClick={() => void triggerSendOtp()}
+                      className="text-xs font-semibold text-amber-800 hover:text-amber-950 disabled:text-stone-400 hover:underline"
                     >
-                      Gửi lại mã OTP
+                      {resendCooldown > 0 ? `Gửi lại OTP (${resendCooldown}s)` : 'Gửi lại mã OTP'}
                     </button>
                     <div className="flex items-center gap-2">
                       <button

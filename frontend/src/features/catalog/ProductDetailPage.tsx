@@ -42,6 +42,7 @@ export const ProductDetailPage: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [selectedSkuId, setSelectedSkuId] = useState<string>(selectedProduct?.skus[0]?.id || '');
   const [brewCups, setBrewCups] = useState<number>(2);
+  const [brewMode, setBrewMode] = useState<'V60' | 'ESPRESSO' | 'COLD_BREW'>('V60');
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewBrewMethod, setReviewBrewMethod] = useState<string>('Pour Over V60');
   const [reviewComment, setReviewComment] = useState<string>('');
@@ -68,6 +69,7 @@ export const ProductDetailPage: React.FC = () => {
               brewMethod: r.brewMethod,
               comment: r.comment,
               createdAt: r.createdAt,
+              verifiedPurchase: r.verifiedPurchase,
             }))
           );
         }
@@ -427,61 +429,95 @@ export const ProductDetailPage: React.FC = () => {
               <Coffee className="w-5 h-5 text-amber-800 shrink-0" />
             </div>
 
-            {/* Cup Selector */}
+            {/* Cup & Brew Method Selector */}
             <div className="space-y-2">
-              <label className="text-xs font-bold text-stone-700 block">
-                Chọn số tách cà phê muốn pha:
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-stone-700">
+                  Phương pháp &amp; số tách:
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'V60', label: 'V60 (1:15)' },
+                      { id: 'ESPRESSO', label: 'Espresso (1:2)' },
+                      { id: 'COLD_BREW', label: 'Cold Brew (1:8)' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setBrewMode(m.id)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
+                        brewMode === m.id
+                          ? 'bg-stone-900 text-white border-stone-900'
+                          : 'bg-white text-stone-600 border-stone-200 hover:border-amber-800'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-4 gap-2.5">
-                {[1, 2, 3, 4].map((cups) => (
-                  <button
-                    key={cups}
-                    type="button"
-                    onClick={() => setBrewCups(cups)}
-                    className={`py-2.5 rounded-xl border text-xs font-bold transition ${
-                      brewCups === cups
-                        ? 'bg-amber-800 text-white border-amber-800 shadow-sm'
-                        : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-800'
-                    }`}
-                  >
-                    {cups} Tách ({cups * 15}g)
-                  </button>
-                ))}
+                {[1, 2, 3, 4].map((cups) => {
+                  const gramsPerCup = brewMode === 'ESPRESSO' ? 18 : brewMode === 'COLD_BREW' ? 20 : 15;
+                  return (
+                    <button
+                      key={cups}
+                      type="button"
+                      onClick={() => setBrewCups(cups)}
+                      className={`py-2.5 rounded-xl border text-xs font-bold transition ${
+                        brewCups === cups
+                          ? 'bg-amber-800 text-white border-amber-800 shadow-sm'
+                          : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-800'
+                      }`}
+                    >
+                      {cups} Tách ({cups * gramsPerCup}g)
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {/* Calculated Recipe Metrics */}
-            <div className="grid grid-cols-3 gap-3 text-center pt-1">
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
-                <div className="text-[11px] text-amber-900 font-semibold">Lượng cà phê</div>
-                <div className="text-xl font-black text-amber-900 mt-0.5">{brewCups * 15}g</div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
-                <div className="text-[11px] text-amber-900 font-semibold">Tổng lượng nước</div>
-                <div className="text-xl font-black text-amber-900 mt-0.5">{brewCups * 225}ml</div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
-                <div className="text-[11px] text-amber-900 font-semibold">Nhiệt độ nước</div>
-                <div className="text-xl font-black text-amber-900 mt-0.5">92°C</div>
-              </div>
-            </div>
+            {(() => {
+              const grams = brewCups * (brewMode === 'ESPRESSO' ? 18 : brewMode === 'COLD_BREW' ? 20 : 15);
+              const waterMl =
+                brewMode === 'ESPRESSO' ? grams * 2 : brewMode === 'COLD_BREW' ? grams * 8 : grams * 15;
+              const tempLabel = brewMode === 'ESPRESSO' ? '93°C' : brewMode === 'COLD_BREW' ? '20°C (Ủ lạnh)' : '92°C';
+              return (
+                <>
+                  <div className="grid grid-cols-3 gap-3 text-center pt-1">
+                    <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
+                      <div className="text-[11px] text-amber-900 font-semibold">Lượng cà phê</div>
+                      <div className="text-xl font-black text-amber-900 mt-0.5">{grams}g</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
+                      <div className="text-[11px] text-amber-900 font-semibold">Tổng lượng nước</div>
+                      <div className="text-xl font-black text-amber-900 mt-0.5">{waterMl}ml</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200">
+                      <div className="text-[11px] text-amber-900 font-semibold">Nhiệt độ nước</div>
+                      <div className="text-lg font-black text-amber-900 mt-0.5">{tempLabel}</div>
+                    </div>
+                  </div>
 
-            {/* 3-Step Pouring Guide */}
-            <div className="space-y-2 pt-1 text-xs">
-              <div className="font-bold text-stone-800">Các bước rót nước chuẩn V60:</div>
-              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between">
-                <span>1. <strong>Ủ cà phê (Bloom 0:00 - 0:45):</strong> Rót đều làm ướt bột</span>
-                <span className="font-mono font-bold text-amber-800">{brewCups * 45}ml</span>
-              </div>
-              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between">
-                <span>2. <strong>Lần rót 2 (0:45 - 1:30):</strong> Rót xoắn ốc từ tâm ra ngoài</span>
-                <span className="font-mono font-bold text-amber-800">đến {brewCups * 135}ml</span>
-              </div>
-              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between">
-                <span>3. <strong>Lần rót 3 (1:30 - 2:20):</strong> Rót nhẹ giữ mực nước ổn định</span>
-                <span className="font-mono font-bold text-amber-800">đến {brewCups * 225}ml</span>
-              </div>
-            </div>
+                  <div className="space-y-2 pt-1 text-xs">
+                    <div className="font-bold text-stone-800">
+                      Các bước chiết xuất ({brewMode === 'ESPRESSO' ? 'Espresso' : brewMode === 'COLD_BREW' ? 'Cold Brew 12–14h' : 'V60'}):
+                    </div>
+                    <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between">
+                      <span>1. <strong>{brewMode === 'COLD_BREW' ? 'Ngâm ủ lạnh:' : 'Ủ cà phê (Bloom):'}</strong> Làm ướt đều bột</span>
+                      <span className="font-mono font-bold text-amber-800">{Math.round(waterMl * 0.2)}ml</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between">
+                      <span>2. <strong>{brewMode === 'ESPRESSO' ? 'Chiết xuất chính (25–30s):' : 'Rót / Ủ chính:'}</strong> Hoàn tất chiết xuất</span>
+                      <span className="font-mono font-bold text-amber-800">đến {waterMl}ml</span>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -516,6 +552,11 @@ export const ProductDetailPage: React.FC = () => {
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-stone-900">{rev.authorName}</span>
+                    {rev.verifiedPurchase && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px]">
+                        Đã mua hàng
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded bg-white border border-stone-200 text-amber-800 font-semibold text-[11px]">
                       {rev.brewMethod}
                     </span>

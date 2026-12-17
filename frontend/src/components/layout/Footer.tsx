@@ -1,9 +1,10 @@
 import React from 'react';
 import { Coffee, Mail, MapPin, Phone } from 'lucide-react';
 import { useRoastRush } from '../../context/RoastRushContext';
+import { RoastLevel } from '../../types/domain.types';
 
 export const Footer: React.FC = () => {
-  const { setActivePage } = useRoastRush();
+  const { setActivePage, openCatalogWithPreset } = useRoastRush();
 
   return (
     <footer className="bg-stone-50 border-t border-stone-200 text-stone-600 mt-20">
@@ -46,17 +47,26 @@ export const Footer: React.FC = () => {
               </button>
             </li>
             <li>
-              <button onClick={() => setActivePage('CATALOG')} className="hover:text-amber-800 transition">
+              <button
+                onClick={() => openCatalogWithPreset({ roastLevel: RoastLevel.LIGHT })}
+                className="hover:text-amber-800 transition"
+              >
                 Cà phê Pour Over / Filter
               </button>
             </li>
             <li>
-              <button onClick={() => setActivePage('CATALOG')} className="hover:text-amber-800 transition">
+              <button
+                onClick={() => openCatalogWithPreset({ roastLevel: RoastLevel.MEDIUM })}
+                className="hover:text-amber-800 transition"
+              >
                 Cà phê Espresso Đặc sản
               </button>
             </li>
             <li>
-              <button onClick={() => setActivePage('CATALOG')} className="hover:text-amber-800 transition">
+              <button
+                onClick={() => openCatalogWithPreset({ originCountry: 'Việt Nam' })}
+                className="hover:text-amber-800 transition"
+              >
                 Arabica Cầu Đất Thượng hạng
               </button>
             </li>

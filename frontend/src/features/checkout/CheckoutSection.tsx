@@ -79,7 +79,7 @@ export const CheckoutSection: React.FC = () => {
   const vnpayEnabled = systemSettings.vnpayEnabled !== false;
   const momoEnabled = systemSettings.momoEnabled !== false;
   const codEnabled = systemSettings.codEnabled !== false;
-  const vietqrEnabled = true;
+  const vietqrEnabled = systemSettings.vietqrEnabled !== false;
   const noPaymentProviderAvailable = !vnpayEnabled && !momoEnabled && !codEnabled && !vietqrEnabled;
 
   const applySavedAddress = (addr: UserAddress) => {

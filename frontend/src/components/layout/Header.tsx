@@ -217,7 +217,7 @@ export const Header: React.FC = () => {
         {/* 3. RIGHT: Live Search Autocomplete + Wishlist + Account + Cart */}
         <div className="flex items-center gap-2.5 shrink-0">
           {/* Live Search Input with Instant Autocomplete Dropdown (Task 2.3) */}
-          <div ref={searchRef} className="relative hidden xl:block w-56">
+          <div ref={searchRef} className="relative hidden md:block w-44 xl:w-56">
             <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"

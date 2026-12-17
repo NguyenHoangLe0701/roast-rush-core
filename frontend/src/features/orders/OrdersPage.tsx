@@ -21,6 +21,7 @@ import { useRoastRush } from '../../context/RoastRushContext';
 import { formatVnd } from '../../utils/format';
 import { Order, OrderStatus } from '../../types/domain.types';
 import { storefrontApi, VnPayReturnResultDto } from '../storefront/api/storefront.api';
+import { PaginationBar } from '../../components/common/PaginationBar';
 
 const ORDER_STEPS: Array<{ status: OrderStatus; label: string }> = [
   { status: OrderStatus.PAID, label: 'Đã thanh toán' },
@@ -52,6 +53,10 @@ export const OrdersPage: React.FC = () => {
     showToast,
   } = useRoastRush();
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderPage, setOrderPage] = useState(0);
+  const orderPageSize = 5;
+  const [confirmCancelOrder, setConfirmCancelOrder] = useState<Order | null>(null);
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
   const [resumingOrderCode, setResumingOrderCode] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
@@ -245,7 +250,7 @@ export const OrdersPage: React.FC = () => {
             {canCancel && (
               <button
                 type="button"
-                onClick={() => cancelOrderByCustomer(order.id)}
+                onClick={() => setConfirmCancelOrder(order)}
                 className="text-xs px-3 py-1 rounded-full bg-stone-100 hover:bg-rose-50 text-stone-600 hover:text-rose-600 font-semibold transition"
               >
                 Hủy đơn
@@ -430,6 +435,12 @@ export const OrdersPage: React.FC = () => {
       o.orderCode.toLowerCase().includes(orderSearch.toLowerCase()) ||
       o.shippingAddress.recipientPhone.includes(orderSearch)
   );
+  const totalOrderPages = Math.max(1, Math.ceil(filtered.length / orderPageSize));
+  const safeOrderPage = Math.min(orderPage, totalOrderPages - 1);
+  const pagedOrders = filtered.slice(
+    safeOrderPage * orderPageSize,
+    safeOrderPage * orderPageSize + orderPageSize
+  );
 
   if (myOrders.length === 0) {
     return (
@@ -525,7 +536,17 @@ export const OrdersPage: React.FC = () => {
             <p className="text-xs text-stone-500">Thử kiểm tra lại mã đơn hàng hoặc số điện thoại nhận hàng.</p>
           </div>
         ) : (
-          <div className="space-y-5">{filtered.map((order) => renderOrderCard(order, false))}</div>
+          <>
+            <div className="space-y-5">{pagedOrders.map((order) => renderOrderCard(order, false))}</div>
+            {filtered.length > orderPageSize && (
+              <PaginationBar
+                page={safeOrderPage}
+                totalElements={filtered.length}
+                size={orderPageSize}
+                onPageChange={setOrderPage}
+              />
+            )}
+          </>
         )}
       </section>
 
@@ -601,30 +622,93 @@ export const OrdersPage: React.FC = () => {
               <div className="space-y-0.5">
                 <div className="font-bold text-amber-950 flex items-center gap-1.5">
                   <Award className="w-4 h-4 text-amber-800" />
-                  <span>Chứng nhận Rang mộc Micro-batch 100%</span>
+                  <span>Chứng nhận Rang mộc Micro-batch SCA 85+</span>
                 </div>
                 <div className="text-[11px] text-stone-600">
-                  Head Roaster: Master Minh Quân • Degassing chuẩn 48h
+                  Mã đối soát đơn: <strong className="font-mono">{invoiceOrder.orderCode}</strong>
+                  {invoiceOrder.paymentMethod ? ` • Phương thức: ${invoiceOrder.paymentMethod}` : ''}
                 </div>
               </div>
               <QrCode className="w-9 h-9 text-amber-900 shrink-0" />
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-stone-200">
-              <div>
-                <span className="text-stone-500 block">Tổng thanh toán (Đã gồm VAT):</span>
-                <span className="text-lg font-black text-amber-800">
-                  {formatVnd(invoiceOrder.totalPayableVnd)}
-                </span>
+            <div className="space-y-1.5 pt-2 border-t border-stone-200 text-xs">
+              <div className="flex justify-between text-stone-500">
+                <span>Tạm tính sản phẩm</span>
+                <span className="font-semibold text-stone-800">{formatVnd(invoiceOrder.subtotalAmountVnd)}</span>
               </div>
+              <div className="flex justify-between text-stone-500">
+                <span>Phí vận chuyển</span>
+                <span className="font-semibold text-stone-800">{formatVnd(invoiceOrder.shippingFeeVnd)}</span>
+              </div>
+              {invoiceOrder.discountAmountVnd > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Giảm giá ưu đãi</span>
+                  <span className="font-semibold">-{formatVnd(invoiceOrder.discountAmountVnd)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <div>
+                  <span className="text-stone-500 block">Tổng thanh toán:</span>
+                  <span className="text-lg font-black text-amber-800">
+                    {formatVnd(invoiceOrder.totalPayableVnd)}
+                  </span>
+                </div>
 
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-amber-800 text-white font-bold transition"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>In phiếu hóa đơn</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Order Confirmation Modal */}
+      {confirmCancelOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => !isCancellingOrder && setConfirmCancelOrder(null)}
+            className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl bg-white border border-stone-200 shadow-2xl p-6 space-y-4">
+            <h3 className="text-base font-black text-stone-900">
+              Xác nhận hủy đơn #{confirmCancelOrder.orderCode}?
+            </h3>
+            <p className="text-xs text-stone-600 leading-relaxed">
+              Thao tác này sẽ hủy đơn hàng và hoàn trả lại tồn kho về hệ thống.
+              {confirmCancelOrder.status === OrderStatus.PAID &&
+                ' Nếu đơn đã thanh toán, vui lòng liên hệ CSKH/Admin để xử lý hoàn tiền giao dịch.'}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-amber-800 text-white font-bold transition"
+                disabled={isCancellingOrder}
+                onClick={() => setConfirmCancelOrder(null)}
+                className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50"
               >
-                <Printer className="w-4 h-4" />
-                <span>In phiếu hóa đơn</span>
+                Giữ lại đơn
+              </button>
+              <button
+                type="button"
+                disabled={isCancellingOrder}
+                onClick={async () => {
+                  setIsCancellingOrder(true);
+                  try {
+                    await cancelOrderByCustomer(confirmCancelOrder.id);
+                    setConfirmCancelOrder(null);
+                  } finally {
+                    setIsCancellingOrder(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold"
+              >
+                {isCancellingOrder ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
               </button>
             </div>
           </div>

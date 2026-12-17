@@ -10,9 +10,11 @@ import {
   OrderStatus,
   PaymentProvider,
   PaymentTransaction,
+  ProcessMethod,
   Product,
   ProductSku,
   ReservationStatus,
+  RoastLevel,
   StockReservation,
   UserAddress,
 } from '../types/domain.types';
@@ -74,6 +76,7 @@ export interface SystemSettingsConfig {
   momoEnabled: boolean;
   momoVerifyHmac: boolean;
   codEnabled: boolean;
+  vietqrEnabled: boolean;
 }
 
 export interface ToastNotification {
@@ -92,6 +95,9 @@ export interface NewProductInput {
   availableStock: number;
   shortDescription: string;
   tastingNotes: string[];
+  roastLevel?: RoastLevel;
+  processMethod?: ProcessMethod;
+  skuCode?: string;
   thumbnailUrl: string;
 }
 
@@ -103,6 +109,13 @@ export interface CustomerReview {
   brewMethod: string;
   comment: string;
   createdAt: string;
+  verifiedPurchase?: boolean;
+}
+
+export interface CatalogPresetFilter {
+  roastLevel?: RoastLevel | 'ALL';
+  originCountry?: string | 'ALL';
+  processMethod?: ProcessMethod | 'ALL';
 }
 
 export interface VoucherInfo {
@@ -127,6 +140,7 @@ const DEFAULT_SYSTEM_SETTINGS: SystemSettingsConfig = {
   momoEnabled: true,
   momoVerifyHmac: true,
   codEnabled: true,
+  vietqrEnabled: true,
 };
 
 const EMPTY_LIVE_CAMPAIGN: FlashSaleCampaign = {
@@ -173,6 +187,7 @@ const loadFromStorage = <T,>(key: string, fallback: T): T => {
 };
 
 export interface NewFlashSaleItemInput {
+  campaignId?: string;
   productId: string;
   salePriceVnd: number;
   totalAllocatedStock: number;
@@ -188,6 +203,8 @@ interface RoastRushContextValue {
   openProductDetail: (product: Product) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
+  catalogPreset: CatalogPresetFilter | null;
+  openCatalogWithPreset: (preset: CatalogPresetFilter) => void;
   // Wishlist
   wishlistIds: string[];
   toggleWishlist: (productId: string) => void;
@@ -395,6 +412,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [adminActiveTab, setAdminActiveTabState] = useState<AdminTab>(initialRoute.adminTab);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(initialRoute.product);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [catalogPreset, setCatalogPreset] = useState<CatalogPresetFilter | null>(null);
   const [isMiniCartOpen, setIsMiniCartOpen] = useState<boolean>(false);
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
@@ -546,6 +564,11 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const dismissToast = () => setToastMessage(null);
 
+  const openCatalogWithPreset = (preset: CatalogPresetFilter) => {
+    setCatalogPreset(preset);
+    setActivePage('CATALOG');
+  };
+
   const openProductDetail = (product: Product) => {
     setSelectedProduct(product);
     setActivePageState('PRODUCT_DETAIL');
@@ -626,6 +649,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           vnpayEnabled: pubSetRes.value.data.vnpayEnabled,
           momoEnabled: pubSetRes.value.data.momoEnabled,
           codEnabled: pubSetRes.value.data.codEnabled !== false,
+          vietqrEnabled: pubSetRes.value.data.vietqrEnabled !== false,
         }));
       }
     } finally {
@@ -979,6 +1003,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             momoEnabled: res.data.momoEnabled,
             momoVerifyHmac: res.data.momoVerifyHmac,
             codEnabled: res.data.codEnabled !== false,
+            vietqrEnabled: res.data.vietqrEnabled !== false,
           });
         } else {
           setSystemSettings(next);
@@ -1177,7 +1202,9 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const createNewProduct = async (input: NewProductInput): Promise<boolean> => {
-    const skuCode = `RR-${input.originCountry.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    const skuCode =
+      input.skuCode?.trim() ||
+      `RR-${input.originCountry.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
     try {
       const res = await adminApi.createProductApi({
         name: input.name,
@@ -1186,6 +1213,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         varietal: input.varietal,
         altitudeMasl: input.altitudeMasl,
         cuppingScore: input.cuppingScore,
+        roastLevel: input.roastLevel,
+        processMethod: input.processMethod,
         basePriceVnd: input.basePriceVnd,
         availableStock: input.availableStock,
         shortDescription: input.shortDescription,
@@ -1279,7 +1308,7 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const safeMax = Math.max(1, input.maxPerCustomer);
 
     try {
-      await adminApi.addFlashSaleItemApi(campaign.id, {
+      await adminApi.addFlashSaleItemApi(input.campaignId || campaign.id, {
         productId: prod.id,
         salePriceVnd: safeSalePrice,
         totalAllocatedStock: safeStock,
@@ -2211,6 +2240,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         openProductDetail,
         searchQuery,
         setSearchQuery,
+        catalogPreset,
+        openCatalogWithPreset,
         wishlistIds,
         toggleWishlist,
         isMiniCartOpen,

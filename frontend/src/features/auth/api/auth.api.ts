@@ -1,4 +1,4 @@
-import { axiosClient } from '../../../lib/http/axiosClient';
+import { axiosClient, getStoredRefreshToken } from '../../../lib/http/axiosClient';
 import { ApiResponse, UserAddress } from '../../../types/domain.types';
 
 export interface AuthUserDto {
@@ -66,6 +66,7 @@ export interface UserSessionDto {
   userAgent: string;
   ipAddress: string;
   rememberMe: boolean;
+  currentSession?: boolean;
   createdAt?: string | null;
   expiresAt?: string | null;
 }
@@ -166,7 +167,18 @@ export const authApi = {
   },
 
   getSessionsApi: async (): Promise<ApiResponse<UserSessionDto[]>> => {
-    const { data } = await axiosClient.get<ApiResponse<UserSessionDto[]>>('/users/sessions');
+    const refreshToken = getStoredRefreshToken();
+    const { data } = await axiosClient.get<ApiResponse<UserSessionDto[]>>('/users/sessions', {
+      headers: refreshToken ? { 'X-Refresh-Token': refreshToken } : undefined,
+    });
+    return data;
+  },
+
+  revokeOtherSessionsApi: async (): Promise<ApiResponse<number>> => {
+    const refreshToken = getStoredRefreshToken();
+    const { data } = await axiosClient.delete<ApiResponse<number>>('/users/sessions/others', {
+      headers: refreshToken ? { 'X-Refresh-Token': refreshToken } : undefined,
+    });
     return data;
   },
 
