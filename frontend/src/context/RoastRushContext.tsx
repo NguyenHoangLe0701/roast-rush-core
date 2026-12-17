@@ -98,6 +98,8 @@ export interface NewProductInput {
   roastLevel?: RoastLevel;
   processMethod?: ProcessMethod;
   skuCode?: string;
+  category?: string;
+  supplierName?: string;
   thumbnailUrl: string;
 }
 
@@ -1220,6 +1222,8 @@ export const RoastRushProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         shortDescription: input.shortDescription,
         thumbnailUrl: input.thumbnailUrl,
         tastingNotes: input.tastingNotes,
+        category: input.category,
+        supplierName: input.supplierName,
         skuCode,
       });
       if (res.success && res.data) {

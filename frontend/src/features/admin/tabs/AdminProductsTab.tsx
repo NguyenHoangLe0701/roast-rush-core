@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  Download,
   Edit3,
+  FileSpreadsheet,
   ImagePlus,
   Layers,
   Plus,
   Save,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useRoastRush } from '../../../context/RoastRushContext';
@@ -16,7 +19,15 @@ import { GrindOption, ProcessMethod, Product, RoastLevel } from '../../../types/
 import { CustomDropdown, DropdownOption } from '../../../components/common/CustomDropdown';
 import { PaginationBar } from '../../../components/common/PaginationBar';
 import { useDebounce } from '../../../hooks/useDebounce';
-import { adminApi } from '../api/admin.api';
+import { adminApi, ProductImportResultDto } from '../api/admin.api';
+
+const PRODUCT_CATEGORY_OPTIONS: DropdownOption<string>[] = [
+  { value: 'SINGLE_ORIGIN', label: 'Single Origin Micro-lot' },
+  { value: 'ESPRESSO_BLEND', label: 'Espresso Blend' },
+  { value: 'DRIP_BAG', label: 'Hộp Drip Bag' },
+  { value: 'COLD_BREW', label: 'Cold Brew' },
+  { value: 'EQUIPMENT', label: 'Dụng cụ pha chế' },
+];
 
 const ROAST_LEVEL_OPTIONS: DropdownOption<RoastLevel>[] = [
   { value: RoastLevel.LIGHT, label: 'Light Roast (Pour Over / V60)' },
@@ -82,8 +93,12 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
   const [newRoast, setNewRoast] = useState<RoastLevel>(RoastLevel.LIGHT);
   const [newProcess, setNewProcess] = useState<ProcessMethod>(ProcessMethod.WASHED);
   const [newProductSkuCode, setNewProductSkuCode] = useState('');
+  const [newCategory, setNewCategory] = useState('SINGLE_ORIGIN');
+  const [newSupplier, setNewSupplier] = useState('RoastRush Micro-Roastery');
   const [newThumbnailUrl, setNewThumbnailUrl] = useState('');
   const [isUploadingNewImg, setIsUploadingNewImg] = useState(false);
+  const [isImportingCsv, setIsImportingCsv] = useState(false);
+  const [importSummary, setImportSummary] = useState<ProductImportResultDto | null>(null);
 
   // Slide-over Edit Product Drawer State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -96,6 +111,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
   const [editPrice, setEditPrice] = useState('');
   const [editStock, setEditStock] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editCategory, setEditCategory] = useState('SINGLE_ORIGIN');
+  const [editSupplier, setEditSupplier] = useState('');
   const [editThumbnailUrl, setEditThumbnailUrl] = useState('');
   const [isUploadingEditImg, setIsUploadingEditImg] = useState(false);
 
@@ -163,6 +180,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
     setEditPrice(String(sku.basePriceVnd));
     setEditStock(String(sku.availableStock));
     setEditDesc(p.shortDescription);
+    setEditCategory(p.category || 'SINGLE_ORIGIN');
+    setEditSupplier(p.supplierName || 'RoastRush Micro-Roastery');
     setEditThumbnailUrl(p.thumbnailUrl);
     setNewSkuCode(`${sku.skuCode.split('-')[0] || 'RR'}-500G-V60-${Math.floor(10 + Math.random() * 89)}`);
     setNewSkuPrice(String(Math.round(sku.basePriceVnd * 1.9)));
@@ -209,6 +228,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
           ? editingProduct.skus[0]?.availableStock ?? 0
           : Math.max(0, parseInt(editStock, 10)),
         shortDescription: editDesc.trim(),
+        category: editCategory,
+        supplierName: editSupplier.trim(),
         thumbnailUrl: editThumbnailUrl.trim() || editingProduct.thumbnailUrl,
       });
       if (res.success) {
@@ -241,6 +262,8 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
       roastLevel: newRoast,
       processMethod: newProcess,
       skuCode: newProductSkuCode.trim() || undefined,
+      category: newCategory,
+      supplierName: newSupplier.trim() || 'RoastRush Micro-Roastery',
       thumbnailUrl: newThumbnailUrl.trim(),
     });
     if (!ok) return;
@@ -384,6 +407,84 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
 
             <button
               type="button"
+              onClick={async () => {
+                try {
+                  const blob = await adminApi.downloadProductImportTemplateApi();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'roastrush-products-template.csv';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch {
+                  showToast('error', 'Không thể tải tệp CSV mẫu.');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white hover:border-amber-800 text-stone-700 text-xs font-bold transition"
+              title="Tải file CSV mẫu để đối tác điền sản phẩm hàng loạt"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-amber-800" />
+              <span>CSV mẫu</span>
+            </button>
+
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white hover:border-amber-800 text-stone-700 text-xs font-bold cursor-pointer transition">
+              <Upload className="w-4 h-4 text-emerald-700" />
+              <span>{isImportingCsv ? 'Đang import...' : 'Import CSV'}</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                disabled={isImportingCsv}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setIsImportingCsv(true);
+                  try {
+                    const res = await adminApi.importProductsCsvApi(file);
+                    if (res.success && res.data) {
+                      setImportSummary(res.data);
+                      showToast(
+                        res.data.importedCount > 0 ? 'success' : 'warn',
+                        `Import CSV: ${res.data.importedCount}/${res.data.totalRows} sản phẩm thành công.`
+                      );
+                      syncAfterChange();
+                    }
+                  } catch {
+                    showToast('error', 'Import CSV thất bại. Kiểm tra lại định dạng tệp.');
+                  } finally {
+                    setIsImportingCsv(false);
+                  }
+                }}
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const blob = await adminApi.exportProductsCsvApi({
+                    keyword: debouncedKeyword,
+                    active: statusFilter,
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'roastrush-products.csv';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch {
+                  showToast('error', 'Không thể xuất CSV danh mục sản phẩm.');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white hover:border-amber-800 text-stone-700 text-xs font-bold transition"
+            >
+              <Download className="w-4 h-4 text-stone-600" />
+              <span>Xuất CSV</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowAddModal(!showAddModal)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold transition shadow-sm"
             >
@@ -392,6 +493,30 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
             </button>
           </div>
         </div>
+
+        {importSummary && (
+          <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 text-xs space-y-1.5">
+            <div className="flex items-center justify-between">
+              <strong className="text-emerald-900">
+                Kết quả Import CSV: {importSummary.importedCount} thành công • {importSummary.skippedCount} bỏ qua (Tổng {importSummary.totalRows} dòng)
+              </strong>
+              <button
+                type="button"
+                onClick={() => setImportSummary(null)}
+                className="text-stone-500 hover:text-stone-800 font-bold"
+              >
+                Đóng
+              </button>
+            </div>
+            {importSummary.errors.length > 0 && (
+              <ul className="list-disc pl-5 text-rose-700 space-y-0.5 max-h-28 overflow-y-auto">
+                {importSummary.errors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {showAddModal && (
           <form
@@ -516,6 +641,25 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                   className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white font-mono uppercase"
                 />
               </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Danh mục mặt hàng</label>
+                <CustomDropdown
+                  value={newCategory}
+                  options={PRODUCT_CATEGORY_OPTIONS}
+                  onChange={setNewCategory}
+                  buttonClassName="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Đối tác / Nhà cung cấp</label>
+                <input
+                  type="text"
+                  value={newSupplier}
+                  onChange={(e) => setNewSupplier(e.target.value)}
+                  placeholder="VD: Finca La Minita / Đối tác VN"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+                />
+              </div>
             </div>
 
             <div>
@@ -627,11 +771,21 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                           />
                           <div>
                             <div className="font-bold text-stone-900">{product.name}</div>
-                            <div className="flex items-center gap-1.5 mt-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                               <span className="font-mono text-[11px] text-stone-500">{sku.skuCode}</span>
                               <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
                                 {product.skus.length} SKU
                               </span>
+                              {product.category && (
+                                <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                                  {product.category}
+                                </span>
+                              )}
+                              {product.supplierName && (
+                                <span className="text-[10px] text-stone-400 truncate max-w-[140px]">
+                                  • {product.supplierName}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -834,6 +988,28 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({ searchKeywor
                     type="text"
                     value={editRegion}
                     onChange={(e) => setEditRegion(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-stone-700 block mb-1">Danh mục mặt hàng</label>
+                  <CustomDropdown
+                    value={editCategory}
+                    options={PRODUCT_CATEGORY_OPTIONS}
+                    onChange={setEditCategory}
+                    align="left"
+                    buttonClassName="h-10 px-3 rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-stone-700 block mb-1">Đối tác / Nhà cung cấp</label>
+                  <input
+                    type="text"
+                    value={editSupplier}
+                    onChange={(e) => setEditSupplier(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"
                   />
                 </div>

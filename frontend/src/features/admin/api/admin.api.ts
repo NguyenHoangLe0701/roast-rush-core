@@ -88,6 +88,16 @@ export interface CreateBackendProductPayload {
   shortDescription?: string;
   thumbnailUrl?: string;
   tastingNotes?: string[];
+  category?: string;
+  supplierName?: string;
+}
+
+export interface ProductImportResultDto {
+  totalRows: number;
+  importedCount: number;
+  skippedCount: number;
+  errors: string[];
+  importedProducts: Product[];
 }
 
 export interface UpdateBackendProductPayload {
@@ -105,6 +115,8 @@ export interface UpdateBackendProductPayload {
   shortDescription?: string;
   thumbnailUrl?: string;
   tastingNotes?: string[];
+  category?: string;
+  supplierName?: string;
 }
 
 export interface CreateOrderReservationPayload {
@@ -422,6 +434,35 @@ export const adminApi = {
     formData.append('file', file);
     const { data } = await axiosClient.post('/admin/products/upload-image', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  importProductsCsvApi: async (file: File): Promise<ApiResponse<ProductImportResultDto>> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { data } = await axiosClient.post<ApiResponse<ProductImportResultDto>>(
+      '/admin/products/import',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return data;
+  },
+
+  exportProductsCsvApi: async (query: { keyword?: string; active?: string }): Promise<Blob> => {
+    const { data } = await axiosClient.get('/admin/products/export', {
+      params: {
+        keyword: query.keyword?.trim() || undefined,
+        active: query.active === 'ACTIVE' ? true : query.active === 'INACTIVE' ? false : undefined,
+      },
+      responseType: 'blob',
+    });
+    return data;
+  },
+
+  downloadProductImportTemplateApi: async (): Promise<Blob> => {
+    const { data } = await axiosClient.get('/admin/products/import-template', {
+      responseType: 'blob',
     });
     return data;
   },

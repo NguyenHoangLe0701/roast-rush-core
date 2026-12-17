@@ -91,6 +91,8 @@ export interface Product {
   galleryUrls: string[];
   coffeeMetadata: CoffeeMetadata;
   skus: ProductSku[];
+  category?: string;
+  supplierName?: string;
   active: boolean;
   createdAt: ISODateString;
   updatedAt: ISODateString;
