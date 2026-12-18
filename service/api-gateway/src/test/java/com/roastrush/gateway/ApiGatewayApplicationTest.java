@@ -103,6 +103,39 @@ class ApiGatewayApplicationTest {
         assertThat(forwardedHeaders.get().getFirst("X-Internal-Secret")).isNull();
     }
 
+    @Test
+    @DisplayName("Gateway blocks unauthenticated /flash-sales/reserve & /release (401) and forwards authenticated CUSTOMER JWT")
+    void gatewayFlashSaleReserveAndRelease_requireJwt() {
+        GatewayFilterChain noopChain = exchange -> Mono.empty();
+
+        MockServerWebExchange unauthReserve = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/flash-sales/reserve").build()
+        );
+        jwtGatewayGlobalFilter.filter(unauthReserve, noopChain).block();
+        assertThat(unauthReserve.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        MockServerWebExchange unauthRelease = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/flash-sales/release").build()
+        );
+        jwtGatewayGlobalFilter.filter(unauthRelease, noopChain).block();
+        assertThat(unauthRelease.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        String customerJwt = buildToken("cus-01", "minhquan@roastrush.vn", "CUSTOMER");
+        MockServerWebExchange authReserve = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/flash-sales/reserve")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerJwt)
+                        .build()
+        );
+        AtomicReference<HttpHeaders> forwarded = new AtomicReference<>();
+        jwtGatewayGlobalFilter.filter(authReserve, ex -> {
+            forwarded.set(ex.getRequest().getHeaders());
+            return Mono.empty();
+        }).block();
+
+        assertThat(forwarded.get().getFirst("X-User-Id")).isEqualTo("cus-01");
+        assertThat(forwarded.get().getFirst("X-User-Role")).isEqualTo("CUSTOMER");
+    }
+
     private String buildToken(String userId, String email, String role) {
         return Jwts.builder()
                 .subject(userId)

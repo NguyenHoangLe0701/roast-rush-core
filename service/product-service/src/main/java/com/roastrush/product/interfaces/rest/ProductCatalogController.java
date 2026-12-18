@@ -383,13 +383,37 @@ public class ProductCatalogController {
 
     @PostMapping("/flash-sales/reserve")
     public ResponseEntity<ApiResponse<FlashSaleActionResponse>> reserveFlashSale(
+            @RequestHeader(value = "X-User-Id", required = false) String authenticatedUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String authenticatedRole,
             @Valid @RequestBody ReserveFlashSaleRequest request
     ) {
+        if (authenticatedUserId != null && !authenticatedUserId.isBlank() && !"ADMIN".equalsIgnoreCase(authenticatedRole)) {
+            request.setUserId(authenticatedUserId);
+        }
         return ResponseEntity.ok(ApiResponse.ok("Giữ suất Flash Sale thành công.", service.reserveFlashSaleStock(request)));
     }
 
     @PostMapping("/flash-sales/release")
     public ResponseEntity<ApiResponse<FlashSaleActionResponse>> releaseFlashSale(
+            @RequestHeader(value = "X-User-Id", required = false) String authenticatedUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String authenticatedRole,
+            @Valid @RequestBody ReleaseFlashSaleRequest request
+    ) {
+        if (authenticatedUserId != null && !authenticatedUserId.isBlank() && !"ADMIN".equalsIgnoreCase(authenticatedRole)) {
+            request.setUserId(authenticatedUserId);
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Đã hoàn trả tồn kho Flash Sale.", service.releaseFlashSaleStock(request)));
+    }
+
+    @PostMapping("/internal/flash-sales/reserve")
+    public ResponseEntity<ApiResponse<FlashSaleActionResponse>> reserveFlashSaleInternal(
+            @Valid @RequestBody ReserveFlashSaleRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok("Giữ suất Flash Sale thành công.", service.reserveFlashSaleStock(request)));
+    }
+
+    @PostMapping("/internal/flash-sales/release")
+    public ResponseEntity<ApiResponse<FlashSaleActionResponse>> releaseFlashSaleInternal(
             @Valid @RequestBody ReleaseFlashSaleRequest request
     ) {
         return ResponseEntity.ok(ApiResponse.ok("Đã hoàn trả tồn kho Flash Sale.", service.releaseFlashSaleStock(request)));

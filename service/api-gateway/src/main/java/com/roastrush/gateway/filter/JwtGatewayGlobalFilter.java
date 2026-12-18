@@ -94,6 +94,8 @@ public class JwtGatewayGlobalFilter implements GlobalFilter, Ordered {
                 || path.equals("/api/v1/orders/my")
                 || path.equals("/api/v1/cart")
                 || path.startsWith("/api/v1/cart/")
+                || path.equals("/api/v1/flash-sales/reserve")
+                || path.equals("/api/v1/flash-sales/release")
                 || isProtectedReviewPost) {
             if (userId == null) {
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);

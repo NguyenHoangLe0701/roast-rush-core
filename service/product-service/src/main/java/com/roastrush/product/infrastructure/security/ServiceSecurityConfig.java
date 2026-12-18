@@ -38,6 +38,7 @@ public class ServiceSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/flash-sales/reserve", "/api/v1/flash-sales/release").authenticated()
                         .anyRequest().permitAll()
                 )
                 .addFilterBefore(new InternalServiceAuthFilter(internalSecret, objectMapper), UsernamePasswordAuthenticationFilter.class)

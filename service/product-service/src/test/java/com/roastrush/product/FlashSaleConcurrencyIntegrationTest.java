@@ -91,6 +91,8 @@ class FlashSaleConcurrencyIntegrationTest {
                         .build();
 
                 MvcResult res = mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                                .header("X-User-Role", "CUSTOMER")
+                                .header("X-User-Id", "concurrent-usr-" + userIdx)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(req)))
                         .andReturn();
@@ -152,6 +154,8 @@ class FlashSaleConcurrencyIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", "greedy-buyer")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(firstTwo)))
                 .andExpect(status().isOk())
@@ -164,6 +168,8 @@ class FlashSaleConcurrencyIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", "greedy-buyer")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(thirdBag)))
                 .andExpect(status().isConflict())
@@ -451,27 +457,49 @@ class FlashSaleConcurrencyIntegrationTest {
 
         String userId = "usr-quota-restore-28";
         mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
                 .andExpect(status().isOk());
 
         // Exceeds maxPerCustomer=2 -> 409
         mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":1}"))
                 .andExpect(status().isConflict());
 
         // Release 2 -> restores stock & user quota
         mockMvc.perform(post("/api/v1/flash-sales/release")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
                 .andExpect(status().isOk());
 
         // Re-reserve 2 -> succeeds
         mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .header("X-User-Role", "CUSTOMER")
+                        .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"flashSaleItemId\":\"" + itemId + "\",\"userId\":\"" + userId + "\",\"quantity\":2}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("10. Unauthenticated POST /api/v1/flash-sales/reserve and /release return 401 Unauthorized")
+    void unauthenticatedFlashSaleReserveAndRelease_returnUnauthorized401() throws Exception {
+        mockMvc.perform(post("/api/v1/flash-sales/reserve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"fs-item-geisha\",\"userId\":\"usr-anon\",\"quantity\":1}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/flash-sales/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"flashSaleItemId\":\"fs-item-geisha\",\"userId\":\"usr-anon\",\"quantity\":1}"))
+                .andExpect(status().isUnauthorized());
     }
 }
 

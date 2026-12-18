@@ -159,7 +159,8 @@ public class ProductServiceClient {
         }
         try {
             productClient.post()
-                    .uri("/api/v1/flash-sales/reserve")
+                    .uri("/api/v1/internal/flash-sales/reserve")
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of(
                             "flashSaleItemId", flashSaleItemId,
@@ -181,7 +182,8 @@ public class ProductServiceClient {
         }
         try {
             productClient.post()
-                    .uri("/api/v1/flash-sales/release")
+                    .uri("/api/v1/internal/flash-sales/release")
+                    .header(InternalServiceAuthFilter.HEADER_INTERNAL_SECRET, internalSecret)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of(
                             "flashSaleItemId", flashSaleItemId,
