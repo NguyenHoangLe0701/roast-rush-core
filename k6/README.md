@@ -4,12 +4,16 @@ Thư mục chứa các kịch bản kiểm thử hiệu năng (**Load / Stress T
 
 ## 1. Danh sách kịch bản
 - `flashsale-stress-test.js`: Mô phỏng **30–500 VUs** săn Flash Sale đồng thời + **20 VUs** gửi Webhook thanh toán trùng lặp (`Idempotency Storm`).
+- `rate-limit-test.js`: Kiểm thử giới hạn tần suất **SEC-008** (80 requests / 5 VUs vào `POST /api/v1/orders/reserve`, kỳ vọng chặn bằng HTTP `429 Too Many Requests` sau ngưỡng 20 reqs/60s).
 - `load-test.js`: Kiểm thử tải cơ bản trên Storefront (`p(95) < 500ms`, `error rate < 1%`), xuất kết quả ra `report.json`.
 
 ## 2. Cách chạy trên Docker Local
 ```powershell
 # Chạy Load Test 30 VUs (PERF-003)
 k6 run -e API_BASE_URL=http://localhost:18080 -e PEAK_VUS=30 k6/flashsale-stress-test.js
+
+# Chạy Rate Limit Test (SEC-008)
+k6 run -e API_BASE_URL=http://localhost:18080 k6/rate-limit-test.js
 ```
 
 ## 3. Kết quả đo thực tế (30 VUs)
