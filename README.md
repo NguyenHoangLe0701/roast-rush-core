@@ -46,41 +46,9 @@
 
 ## Core Focus 1: High-Concurrency Flash Sale Engine
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Client
-    participant GW as API Gateway
-    participant Order as order-service
-    participant Product as product-service
-    participant Redis as Redis 7.4 (Lua)
-    participant DB as MySQL 8.0
-
-    Client->>GW: POST /api/v1/orders/reserve (JWT)
-    alt Rate limit exceeded (> 20 req / 60s)
-        GW-->>Client: 429 Too Many Requests
-    else Within limit
-        GW->>Order: Forward request
-        Order->>Product: Reserve Flash Sale item
-        Product->>Redis: EVALSHA reserve_flashsale_stock.lua
-        alt Sold out (-1) or quota exceeded (-2)
-            Redis-->>Product: Reject code (-1 / -2)
-            Product-->>Client: 409 Conflict
-        else Reserved (1)
-            Redis-->>Product: Atomic decrement ok
-            Product->>DB: UPDATE remaining_stock >= qty (@Version)
-            Order->>DB: Save Order (PENDING_PAYMENT) + Reservation (HOLDING, 15m TTL)
-            Order-->>Client: 200 OK (15m hold active)
-        end
-    end
-
-    opt Unpaid after 15m TTL
-        Order->>DB: @Scheduled sweeper marks EXPIRED
-        Order->>Product: Restore stock & user quota
-        Product->>Redis: EVALSHA release_flashsale_stock.lua
-        Product->>DB: Increment remaining_stock
-    end
-```
+<p align="center">
+  <img src="docs/assets/flashsale-flow.svg" alt="High-Concurrency Flash Sale &amp; 15m Hold Architecture" width="100%" />
+</p>
 
 ### Backend Design
 - **Atomic Redis Lua Scripts** ([`reserve_flashsale_stock.lua`](service/product-service/src/main/resources/scripts/reserve_flashsale_stock.lua), [`release_flashsale_stock.lua`](service/product-service/src/main/resources/scripts/release_flashsale_stock.lua)): validate remaining stock and per-customer anti-scalping quota (`maxPerCustomer`) atomically in a single Redis round-trip, returning `1` (reserved), `-1` (sold out), or `-2` (quota exceeded).
@@ -97,33 +65,9 @@ sequenceDiagram
 
 ## Core Focus 2: Idempotent Payment & Event-Driven Settlement
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant PG as VNPay / VietQR
-    participant Pay as payment-service
-    participant DB as MySQL 8.0
-    participant Kafka as Kafka (KRaft)
-    participant Order as order-service
-
-    PG->>Pay: Webhook callback + X-Idempotency-Key
-    Pay->>Pay: Verify HMAC-SHA512 / webhook token
-    alt Invalid signature or token
-        Pay-->>PG: 401 PAYMENT_INVALID_SIGNATURE
-    else Signature valid
-        Pay->>DB: Lookup PaymentTransaction by idempotencyKey
-        alt Already SUCCESS (duplicate callback)
-            DB-->>Pay: Existing transaction
-            Pay-->>PG: 200 OK (idempotentReplay=true, 0 double charge)
-        else First settlement
-            Pay->>DB: Single Tx: save SUCCESS (unique key) + SettlementOutbox (PENDING)
-            Pay->>Kafka: Publish ORDER_PAID to roastrush.order.events (retry up to 10x / DLT)
-            Kafka->>Order: Consume ORDER_PAID
-            Order->>DB: Transition PENDING_PAYMENT -> PAID
-            Pay-->>PG: 200 OK (idempotentReplay=false)
-        end
-    end
-```
+<p align="center">
+  <img src="docs/assets/payment-flow.svg" alt="Idempotent Payment &amp; Event-Driven Outbox Settlement Architecture" width="100%" />
+</p>
 
 ### Backend Design
 - **Multi-Gateway Settlement** ([`PaymentWebhookService.java`](service/payment-service/src/main/java/com/roastrush/payment/application/service/PaymentWebhookService.java)): supports **VNPay** (HMAC-SHA512 IPN & return URL verification), **VietQR** (SePay/Casso webhook token auth), **MoMo**, and **COD**.
